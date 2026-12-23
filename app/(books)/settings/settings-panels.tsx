@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createUser, setGstAccount, updateUser } from "@/lib/books/actions";
+import { Trash2 } from "lucide-react";
+import { createUser, deleteUser, setGstAccount, updateUser } from "@/lib/books/actions";
 
 export function GstAccountPicker({ accounts, current }: { accounts: { id: string; name: string; group: string }[]; current: string | null }) {
   const [msg, setMsg] = useState("");
@@ -89,6 +90,7 @@ export function UsersPanel({ users, me, googleEnabled }: { users: U[]; me: strin
               <th>Admin</th>
               <th>Active</th>
               <th />
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -129,6 +131,26 @@ export function UsersPanel({ users, me, googleEnabled }: { users: U[]; me: strin
                     {u.hasPassword ? "reset password" : "set password"}
                   </button>
                 </td>
+                <td className="text-center">
+                  {u.id !== me && (
+                    <button
+                      className="text-gray-400 hover:text-red-600"
+                      disabled={pending}
+                      title={`Delete ${u.username}`}
+                      aria-label={`Delete ${u.username}`}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Delete the login "${u.username}" (${u.name})?\n\nThey will not be able to sign in any more. Their past changes stay in Edit history.\nTo stop someone only for a while, untick Active instead.`,
+                          )
+                        )
+                          act(() => deleteUser(u.id), `Deleted ${u.username}`);
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -136,6 +158,7 @@ export function UsersPanel({ users, me, googleEnabled }: { users: U[]; me: strin
       </div>
       <form
         className="flex flex-wrap items-center gap-2"
+        autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault();
           act(async () => {
@@ -145,10 +168,10 @@ export function UsersPanel({ users, me, googleEnabled }: { users: U[]; me: strin
           }, `Added ${form.username || form.email}`);
         }}
       >
-        <input className="field w-28" placeholder="username" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+        <input className="field w-28" placeholder="username" autoComplete="off" name="new-login-username" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
         <input className="field w-36" placeholder="full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <input className="field w-52" type="email" placeholder="Google email (optional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-        <input className="field w-36" type="password" placeholder={form.email ? "password (optional)" : "password"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+        <input className="field w-36" type="password" autoComplete="new-password" name="new-login-password" placeholder={form.email ? "password (optional)" : "password"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={form.isAdmin} onChange={(e) => setForm({ ...form, isAdmin: e.target.checked })} /> admin
         </label>

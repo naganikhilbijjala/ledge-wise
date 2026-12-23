@@ -429,3 +429,24 @@ export async function updateUser(
     return { id: u.id };
   });
 }
+
+/**
+ * Remove a login for good. Their past changes stay in Edit history (it keeps the name as text).
+ * You cannot delete yourself, nor the last active admin.
+ */
+export async function deleteUser(id: string): Promise<Result> {
+  return run(async () => {
+    const admin = await requireUser(true);
+    if (id === admin.id) throw new Error("You cannot delete your own login");
+    const u = await prisma.user.findUniqueOrThrow({ where: { id } });
+    if (u.isAdmin && u.isActive) {
+      const admins = await prisma.user.count({ where: { isAdmin: true, isActive: true } });
+      if (admins <= 1) throw new Error("Keep at least one admin");
+    }
+    await prisma.user.delete({ where: { id } });
+    const { passwordHash: _ignored, ...before } = u;
+    await audit(admin, "delete", "user", u.id, `Deleted login ${u.username}${u.email ? ` (${u.email})` : ""}`, before);
+    revalidatePath("/settings");
+    return { id };
+  });
+}
