@@ -20,6 +20,8 @@ function errorText(code: string | null, email: string | null): string {
       return "Your access has been switched off. Ask the admin if this is a mistake.";
     case "GoogleEmail":
       return "Google did not confirm an email for this account. Try another Google account.";
+    case "Server":
+      return "Could not check your access just now. Please try again in a minute.";
     case "CredentialsSignin":
       return "Invalid username or password";
     case "OAuthAccountNotLinked":

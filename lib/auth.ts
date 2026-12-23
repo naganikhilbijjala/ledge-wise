@@ -64,11 +64,17 @@ export const authOptions: NextAuthOptions = {
       const email = normEmail(profile?.email);
       const verified = (profile as { email_verified?: boolean } | undefined)?.email_verified;
       if (!email || verified === false) return "/login?error=GoogleEmail";
-      const user = await prisma.user.findUnique({ where: { email } });
-      if (!user) return `/login?error=NotInvited&email=${encodeURIComponent(email)}`;
-      if (!user.isActive) return "/login?error=Disabled";
-      await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-      return true;
+      try {
+        const user = await prisma.user.findUnique({ where: { email } });
+        if (!user) return `/login?error=NotInvited&email=${encodeURIComponent(email)}`;
+        if (!user.isActive) return "/login?error=Disabled";
+        await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+        return true;
+      } catch (e) {
+        // never let a database hiccup turn into a raw 500 page with the error in the address bar
+        console.error("Google sign-in check failed:", e);
+        return "/login?error=Server";
+      }
     },
     async jwt({ token, user, account, profile }) {
       if (account?.provider === "google") {
