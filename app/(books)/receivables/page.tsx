@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/shell";
 import { AutoForm, PrintButton } from "@/components/filters";
+import { DataTable } from "@/components/data-table";
 import { loadIndex } from "@/lib/books/load";
 import { computeReceivables } from "@/lib/books/engine";
 import { fmtDate, todayIST } from "@/lib/books/dates";
@@ -83,43 +84,52 @@ export default async function ReceivablesPage({
         </AutoForm>
       </div>
       <div className="px-4">
-        <div className="overflow-auto rounded border border-gray-300 bg-white print-full" style={{ maxHeight: "calc(100vh - 290px)" }}>
-          <table className="sheet w-full">
-            <thead>
-              <tr>
-                <th>Bill / Ref No</th>
-                <th>Bill Date</th>
-                <th>Customer</th>
-                <th>Commodity</th>
-                <th className="num">Qty</th>
-                <th className="num">Bill Amount</th>
-                <th className="num">Received</th>
-                <th className="num">Balance Due</th>
-                <th>Due Date</th>
-                <th className="num">Days Overdue</th>
-                <th>Status</th>
-                <th>Age</th>
-                <th className="num">Days to Collect</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((b) => (
-                <tr key={b.key}>
-                  <td className={cn(b.isOpening && "text-gray-500")}>{b.billNo || <span className="text-gray-400">{ix.type.get(b.entry!.typeId)?.name}</span>}</td>
-                  <td>{fmtDate(b.date)}</td>
-                  <td>
+        <DataTable
+          countLabel="bill(s)"
+          maxHeight="calc(100vh - 290px)"
+          empty="No bills here."
+          columns={[
+            { key: "bill", header: "Bill / Ref No" },
+            { key: "date", header: "Bill Date", kind: "date" },
+            { key: "customer", header: "Customer" },
+            { key: "commodity", header: "Commodity" },
+            { key: "qty", header: "Qty", align: "right" },
+            { key: "amount", header: "Bill Amount", align: "right", total: "money" },
+            { key: "received", header: "Received", align: "right", total: "money" },
+            { key: "balance", header: "Balance Due", align: "right", total: "money", className: "font-medium" },
+            { key: "due", header: "Due Date", kind: "date" },
+            { key: "overdue", header: "Days Overdue", align: "right" },
+            { key: "status", header: "Status" },
+            { key: "age", header: "Age", className: "text-gray-600" },
+            { key: "collect", header: "Days to Collect", align: "right" },
+          ]}
+          rows={rows.map((b) => {
+            const typeName = b.entry ? ix.type.get(b.entry.typeId)?.name ?? "" : "";
+            return {
+              key: b.key,
+              cells: {
+                bill: b.billNo
+                  ? { t: b.billNo, cls: cn(b.isOpening && "text-gray-500") }
+                  : { t: typeName, n: <span className="text-gray-400">{typeName}</span> },
+                date: fmtDate(b.date),
+                customer: {
+                  t: b.customer.name,
+                  n: (
                     <Link href={`/ledger?account=${b.customer.id}`} className="hover:text-amber-700 hover:underline">
                       {b.customer.name}
                     </Link>
-                  </td>
-                  <td>{b.entry?.commodityId ? ix.commodity.get(b.entry.commodityId)?.name : ""}</td>
-                  <td className="num">{fmtQty(b.entry?.qty)}</td>
-                  <td className="num">{fmtMoney(b.amount)}</td>
-                  <td className="num">{fmtMoney(b.received, { blankZero: true })}</td>
-                  <td className="num font-medium">{fmtMoney(b.balance, { blankZero: true })}</td>
-                  <td>{fmtDate(b.dueDate)}</td>
-                  <td className="num">{b.daysOverdue || ""}</td>
-                  <td>
+                  ),
+                },
+                commodity: b.entry?.commodityId ? ix.commodity.get(b.entry.commodityId)?.name ?? "" : "",
+                qty: { t: fmtQty(b.entry?.qty), v: b.entry?.qty ?? null },
+                amount: { t: fmtMoney(b.amount), v: b.amount },
+                received: { t: fmtMoney(b.received, { blankZero: true }), v: b.received || null },
+                balance: { t: fmtMoney(b.balance, { blankZero: true }), v: b.balance || null },
+                due: fmtDate(b.dueDate),
+                overdue: { t: b.daysOverdue ? String(b.daysOverdue) : "", v: b.daysOverdue || null },
+                status: {
+                  t: b.status,
+                  n: (
                     <span
                       className={cn(
                         "rounded px-1.5 py-0.5 text-[11px] font-semibold",
@@ -130,30 +140,14 @@ export default async function ReceivablesPage({
                     >
                       {b.status}
                     </span>
-                  </td>
-                  <td className="text-gray-600">{b.bucket}</td>
-                  <td className="num">{b.daysToCollect ?? ""}</td>
-                </tr>
-              ))}
-              {rows.length === 0 && (
-                <tr>
-                  <td colSpan={13} className="py-6 text-center text-gray-500">
-                    No bills here.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={5}>{rows.length} bill(s)</td>
-                <td className="num">{fmtMoney(rows.reduce((s, b) => s + b.amount, 0))}</td>
-                <td className="num">{fmtMoney(rows.reduce((s, b) => s + b.received, 0))}</td>
-                <td className="num">{fmtMoney(sum(rows))}</td>
-                <td colSpan={5} />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+                  ),
+                },
+                age: b.bucket,
+                collect: { t: b.daysToCollect == null ? "" : String(b.daysToCollect), v: b.daysToCollect ?? null },
+              },
+            };
+          })}
+        />
         <p className="mt-2 text-xs text-gray-500">
           OPENING rows are old dues from before the books started. Every entry that adds to what a customer owes counts as a bill, so the total
           here always equals what Balances says the customers owe. Set Credit Days on a customer in Masters to get real due dates.

@@ -1,5 +1,6 @@
 import prisma from "@/lib/prisma";
 import { PageHeader } from "@/components/shell";
+import { DataTable } from "@/components/data-table";
 
 type Json = Record<string, unknown> | null;
 
@@ -54,42 +55,33 @@ export default async function HistoryPage() {
     <div className="pb-6">
       <PageHeader title="Edit history" sub="Every change to the books - who, when and what. The latest 300 changes." />
       <div className="px-4">
-        <div className="overflow-auto rounded border border-gray-300 bg-white">
-          <table className="sheet w-full">
-            <thead>
-              <tr>
-                <th>When</th>
-                <th>Who</th>
-                <th>What</th>
-                <th>Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {logs.map((l) => (
-                <tr key={l.id}>
-                  <td className="text-gray-500">{fmt.format(l.at)}</td>
-                  <td>{l.userName ?? "-"}</td>
-                  <td className={l.action === "delete" ? "text-red-700" : l.action === "create" ? "text-green-700" : ""}>{l.summary}</td>
-                  <td className="whitespace-normal text-gray-600">
-                    {l.action === "delete" && l.before
-                      ? Object.entries(l.before as Record<string, unknown>)
-                          .filter(([k]) => k in LABELS)
-                          .map(([k, v]) => `${LABELS[k]}: ${names.get(String(v)) ?? (v === null ? "blank" : String(v).slice(0, 40))}`)
-                          .join(" · ")
-                      : changes(l.before as Json, l.after as Json, names)}
-                  </td>
-                </tr>
-              ))}
-              {logs.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="py-6 text-center text-gray-500">
-                    Nothing changed yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          countLabel="change(s)"
+          empty="Nothing changed yet."
+          columns={[
+            { key: "when", header: "When", className: "text-gray-500" },
+            { key: "who", header: "Who" },
+            { key: "action", header: "Action" },
+            { key: "what", header: "What" },
+            { key: "details", header: "Details", className: "whitespace-normal text-gray-600" },
+          ]}
+          rows={logs.map((l) => ({
+            key: l.id,
+            cells: {
+              when: { t: fmt.format(l.at), v: l.at.getTime() },
+              who: l.userName ?? "-",
+              action: { t: l.action, cls: l.action === "delete" ? "text-red-700" : l.action === "create" ? "text-green-700" : "" },
+              what: l.summary,
+              details:
+                l.action === "delete" && l.before
+                  ? Object.entries(l.before as Record<string, unknown>)
+                      .filter(([k]) => k in LABELS)
+                      .map(([k, v]) => `${LABELS[k]}: ${names.get(String(v)) ?? (v === null ? "blank" : String(v).slice(0, 40))}`)
+                      .join(" · ")
+                  : changes(l.before as Json, l.after as Json, names),
+            },
+          }))}
+        />
       </div>
     </div>
   );

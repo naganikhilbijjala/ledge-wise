@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Search } from "lucide-react";
+import { Download, Pencil, Plus, Search } from "lucide-react";
 import { DataGrid, type GridColumn, type Option } from "@/components/grid/data-grid";
 import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { RowStatusCell } from "@/components/grid/row-status";
@@ -11,6 +11,8 @@ import { addDays, fmtDate, fmtMonth, parseUserDate } from "@/lib/books/dates";
 import { fmtMoney, fmtQty, parseUserNumber } from "@/lib/books/format";
 import { deleteEntry, saveEntry } from "@/lib/books/actions";
 import { cn } from "@/lib/utils";
+import { applyType, fromChoices, partyChoices, setFrom, setTo, toChoices, type Acc } from "./entry-logic";
+import { EntryForm } from "./entry-form";
 
 export interface EntryRow extends SheetRow {
   voucherNo: number | null;
@@ -26,14 +28,6 @@ export interface EntryRow extends SheetRow {
   commodityId: string | null;
   qty: number | null;
   narration: string | null;
-}
-
-interface Acc {
-  id: string;
-  name: string;
-  group: string;
-  isActive: boolean;
-  creditDays: number | null;
 }
 
 interface Props {
@@ -65,6 +59,9 @@ export function DaybookSheet(p: Props) {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [problemsOnly, setProblemsOnly] = useState(p.onlyProblems);
+  /** undefined = closed, null = new entry, row = edit that row */
+  const [form, setForm] = useState<EntryRow | null | undefined>(undefined);
+  const [flash, setFlash] = useState<string | null>(null);
 
   const acc = useMemo(() => new Map(p.accounts.map((a) => [a.id, a])), [p.accounts]);
   const types = useMemo(() => new Map(p.types.map((t) => [t.id, t])), [p.types]);
@@ -107,20 +104,8 @@ export function DaybookSheet(p: Props) {
     describe: (r) => `voucher V-${String(r.voucherNo).padStart(4, "0")}`,
   });
 
-  // Account dropdowns: accounts the rule allows first, then everything else.
-  const accountOptions = useCallback(
-    (groups: string[], current: string | null): Option[] => {
-      const list = p.accounts.filter((a) => a.isActive || a.id === current);
-      if (!groups.length) return list.map((a) => ({ value: a.id, label: a.name, hint: a.group }));
-      const ok = list.filter((a) => groups.includes(a.group));
-      const rest = list.filter((a) => !groups.includes(a.group));
-      return [
-        ...ok.map((a) => ({ value: a.id, label: a.name, hint: a.group, section: `Allowed: ${groups.join(", ")}` })),
-        ...rest.map((a) => ({ value: a.id, label: a.name, hint: a.group, section: "Other accounts (will be flagged)" })),
-      ];
-    },
-    [p.accounts],
-  );
+  // Cascading dropdowns: the Transaction Type decides which accounts FROM / TO may list.
+  const toOpts = useCallback((c: ReturnType<typeof fromChoices>): Option[] => c, []);
 
   const typeOptions = useMemo<Option[]>(
     () => p.types.filter((t) => t.isActive).map((t) => ({ value: t.id, label: t.name })),
@@ -161,23 +146,8 @@ export function DaybookSheet(p: Props) {
         text: (r) => (r.typeId ? types.get(r.typeId)?.name ?? "?" : ""),
         value: (r) => r.typeId,
         options: () => typeOptions,
-        choose: (r, v) => {
-          const typeId = (v as string) || null;
-          const d = typeId ? p.typeDefaults[typeId] : undefined;
-          const t = typeId ? types.get(typeId) : undefined;
-          // Fill an empty FROM / TO when the rule allows exactly one account, or one is nearly always used.
-          const only = (groups: string[] | undefined) => {
-            if (!groups?.length) return null;
-            const ok = p.accounts.filter((a) => a.isActive && groups.includes(a.group));
-            return ok.length === 1 ? ok[0].id : null;
-          };
-          return {
-            ...r,
-            typeId,
-            fromId: r.fromId ?? only(t?.fromGroups) ?? d?.fromId ?? null,
-            toId: r.toId ?? only(t?.toGroups) ?? d?.toId ?? null,
-          };
-        },
+        // a new type drops FROM / TO the new rule does not allow, then fills obvious ones
+        choose: (r, v) => applyType(r, (v as string) || null, p.accounts, types, p.typeDefaults),
       },
       {
         key: "from",
@@ -187,8 +157,8 @@ export function DaybookSheet(p: Props) {
         kind: "select",
         text: (r) => name(r.fromId),
         value: (r) => r.fromId,
-        options: (r) => accountOptions(types.get(r.typeId ?? "")?.fromGroups ?? [], r.fromId),
-        choose: (r, v) => ({ ...r, fromId: (v as string) || null }),
+        options: (r) => toOpts(fromChoices(p.accounts, types.get(r.typeId ?? ""), r)),
+        choose: (r, v) => setFrom(r, (v as string) || null),
       },
       {
         key: "to",
@@ -198,8 +168,8 @@ export function DaybookSheet(p: Props) {
         kind: "select",
         text: (r) => name(r.toId),
         value: (r) => r.toId,
-        options: (r) => accountOptions(types.get(r.typeId ?? "")?.toGroups ?? [], r.toId),
-        choose: (r, v) => ({ ...r, toId: (v as string) || null }),
+        options: (r) => toOpts(toChoices(p.accounts, types.get(r.typeId ?? ""), r)),
+        choose: (r, v) => setTo(r, (v as string) || null),
       },
       {
         key: "amount",
@@ -257,7 +227,7 @@ export function DaybookSheet(p: Props) {
         kind: "select",
         text: (r) => name(r.partyId),
         value: (r) => r.partyId,
-        options: (r) => accountOptions(types.get(r.typeId ?? "")?.needsParty ? ["Lender"] : [], r.partyId),
+        options: (r) => toOpts(partyChoices(p.accounts, types.get(r.typeId ?? ""), r)),
         choose: (r, v) => ({ ...r, partyId: (v as string) || null }),
       },
       {
@@ -327,7 +297,7 @@ export function DaybookSheet(p: Props) {
         },
       },
     ];
-  }, [acc, types, com, typeOptions, commodityOptions, accountOptions, check, gst, p.accounts, p.today, p.typeDefaults]);
+  }, [acc, types, com, typeOptions, commodityOptions, toOpts, check, gst, p.accounts, p.today, p.typeDefaults]);
 
   const needle = q.trim().toLowerCase();
   const display = useMemo(() => {
@@ -369,7 +339,22 @@ export function DaybookSheet(p: Props) {
   }, [check]);
   const status = sheet.status;
   const rowEnd = useCallback(
-    (r: EntryRow) => <RowStatusCell status={status.get(r.key)} canDelete={!!r.id || status.has(r.key)} onDelete={() => sheet.onDelete(r)} />,
+    (r: EntryRow) => (
+      <span className="flex items-center justify-center gap-1">
+        {r.id && (
+          <button
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => setForm(r)}
+            className="text-gray-400 hover:text-amber-700"
+            title="Edit in a form"
+            tabIndex={-1}
+          >
+            <Pencil size={13} />
+          </button>
+        )}
+        <RowStatusCell status={status.get(r.key)} canDelete={!!r.id || status.has(r.key)} onDelete={() => sheet.onDelete(r)} />
+      </span>
+    ),
     [status, sheet.onDelete],
   );
 
@@ -377,6 +362,13 @@ export function DaybookSheet(p: Props) {
     <div className="flex h-full flex-col px-3 pb-2 pt-3">
       <div className="no-print mb-2 flex flex-wrap items-center gap-2">
         <h1 className="page-title mr-2">Daybook</h1>
+        <button
+          onClick={() => setForm(null)}
+          className="flex items-center gap-1 rounded bg-amber-500 px-3 py-1 text-sm font-medium text-white hover:bg-amber-600"
+          title="Add an entry using a form (or type straight into the empty row at the bottom)"
+        >
+          <Plus size={15} /> New entry
+        </button>
         <select
           className="field"
           value={p.month}
@@ -401,6 +393,7 @@ export function DaybookSheet(p: Props) {
         <span className="ml-auto text-sm text-gray-500">
           {shown} entries · total {fmtMoney(total, { decimals: 0 })}
           {sheet.dirtyCount > 0 && <span className="ml-2 text-amber-700">· {sheet.dirtyCount} unsaved</span>}
+          {flash && <span className="ml-2 text-green-700">· {flash}</span>}
         </span>
         <a href={`/api/export?month=${p.month}`} className="flex items-center gap-1 rounded border border-gray-300 bg-white px-2 py-1 text-sm hover:bg-gray-50">
           <Download size={14} /> Excel
@@ -416,9 +409,26 @@ export function DaybookSheet(p: Props) {
         onDeleteRow={onDeleteRow}
         rowClass={rowClass}
         rowEnd={rowEnd}
-        rowEndWidth={44}
+        rowEndWidth={62}
         startAt={{ row: display.length - 1, col: 0 }}
       />
+      {form !== undefined && (
+        <EntryForm
+          entry={form}
+          defaultDate={sheet.rows[sheet.rows.length - 1]?.date ?? p.today}
+          today={p.today}
+          accounts={p.accounts}
+          types={p.types}
+          commodities={p.commodities}
+          batchNos={p.batchNos}
+          typeDefaults={p.typeDefaults}
+          onClose={() => setForm(undefined)}
+          onSaved={(msg) => {
+            setFlash(msg);
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

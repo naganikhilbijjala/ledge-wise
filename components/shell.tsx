@@ -27,8 +27,8 @@ import {
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/daybook", label: "Daybook", icon: BookOpen },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/ledger", label: "Ledger", icon: BookText },
   { href: "/balances", label: "Balances", icon: Scale },
   { href: "/receivables", label: "Receivables", icon: Receipt },
@@ -78,7 +78,7 @@ export function Shell({ user, children }: { user: { name: string }; children: Re
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-2">
           {NAV.map(({ href, label, icon: Icon }) => {
-            const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+            const active = pathname.startsWith(href);
             return (
               <Link
                 key={href}
@@ -120,7 +120,7 @@ export function Shell({ user, children }: { user: { name: string }; children: Re
           <button onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu size={20} />
           </button>
-          <span className="font-semibold">{NAV.find((n) => (n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)))?.label}</span>
+          <span className="font-semibold">{NAV.find((n) => pathname.startsWith(n.href))?.label}</span>
         </header>
         <main className="min-h-0 flex-1 overflow-auto print-full">{children}</main>
       </div>

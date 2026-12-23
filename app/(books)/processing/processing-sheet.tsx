@@ -111,7 +111,11 @@ export function ProcessingSheet({
         text: (r) => (r.inputCommodityId ? com.get(r.inputCommodityId)?.name ?? "?" : ""),
         value: (r) => r.inputCommodityId,
         options: () => comOptions,
-        choose: (r, v) => ({ ...r, inputCommodityId: (v as string) || null }),
+        // picking the output commodity as input clears the output (a batch turns one thing into another)
+        choose: (r, v) => {
+          const id = (v as string) || null;
+          return { ...r, inputCommodityId: id, outputCommodityId: r.outputCommodityId === id ? null : r.outputCommodityId };
+        },
       },
       {
         key: "inQty",
@@ -130,7 +134,7 @@ export function ProcessingSheet({
         kind: "select",
         text: (r) => (r.outputCommodityId ? com.get(r.outputCommodityId)?.name ?? "?" : ""),
         value: (r) => r.outputCommodityId,
-        options: () => comOptions,
+        options: (r) => comOptions.filter((o) => o.value !== r.inputCommodityId),
         choose: (r, v) => ({ ...r, outputCommodityId: (v as string) || null }),
       },
       {

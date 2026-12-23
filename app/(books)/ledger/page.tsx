@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/shell";
 import { AutoForm, PrintButton } from "@/components/filters";
+import { DataTable } from "@/components/data-table";
+import { AccountPicker } from "./account-picker";
 import { loadIndex } from "@/lib/books/load";
 import { GROUPS, balanceMeaning } from "@/lib/books/constants";
 import { computeLedger } from "@/lib/books/engine";
@@ -42,21 +44,11 @@ export default async function LedgerPage({
       </PageHeader>
       <div className="no-print px-4 pb-3">
         <AutoForm>
-          <select name="account" defaultValue={accountId} className="field max-w-xs">
-            {GROUPS.map((g) => {
-              const list = accounts.filter((a) => a.group === g);
-              return list.length ? (
-                <optgroup key={g} label={g}>
-                  {list.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                      {a.isActive ? "" : " (inactive)"}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null;
-            })}
-          </select>
+          <AccountPicker
+            accounts={accounts.map((a) => ({ id: a.id, name: a.name, group: a.group, isActive: a.isActive }))}
+            groups={GROUPS}
+            value={accountId}
+          />
           <select name="commodity" defaultValue={commodityId ?? ""} className="field">
             <option value="">All commodities</option>
             {ix.books.commodities.map((c) => (
@@ -81,73 +73,70 @@ export default async function LedgerPage({
       </div>
       {L && (
         <div className="px-4">
-          <div className="overflow-auto rounded border border-gray-300 bg-white print-full" style={{ maxHeight: "calc(100vh - 170px)" }}>
-            <table className="sheet w-full">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Vch No</th>
-                  <th>Transaction Type</th>
-                  <th>Particulars (other account)</th>
-                  <th className="num">Debit (came IN)</th>
-                  <th className="num">Credit (went OUT)</th>
-                  <th className="num">Running balance</th>
-                  <th>Commodity</th>
-                  <th className="num">Qty</th>
-                  <th className="num">Rate</th>
-                  <th>Bill / Ref</th>
-                  <th>Narration</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="section">
-                  <td colSpan={6}>{commodityId ? "Opening balance (left out - commodity filter is on)" : from ? `Balance brought forward on ${fmtDate(from)}` : "Opening balance"}</td>
-                  <td className="num">{fmtDrCr(L.opening)}</td>
-                  <td colSpan={5} />
-                </tr>
-                {L.rows.map((r) => (
-                  <tr key={r.entry.id}>
-                    <td>{fmtDate(r.entry.date)}</td>
-                    <td className="text-gray-500">V-{String(r.entry.voucherNo).padStart(4, "0")}</td>
-                    <td>{ix.type.get(r.entry.typeId)?.name}</td>
-                    <td>
-                      {r.other && (
-                        <Link href={`/ledger?account=${r.other.id}`} className="hover:text-amber-700 hover:underline">
-                          {r.other.name}
-                        </Link>
-                      )}
-                    </td>
-                    <td className="num">{fmtMoney(r.dr, { blankZero: true })}</td>
-                    <td className="num">{fmtMoney(r.cr, { blankZero: true })}</td>
-                    <td className="num font-medium">{fmtDrCr(r.running)}</td>
-                    <td>{r.entry.commodityId ? ix.commodity.get(r.entry.commodityId)?.name : ""}</td>
-                    <td className="num">{fmtQty(r.entry.qty)}</td>
-                    <td className="num">{r.entry.qty ? fmtMoney(r.entry.amount / r.entry.qty) : ""}</td>
-                    <td>{r.entry.billNo}</td>
-                    <td className="max-w-xs truncate" title={r.entry.narration ?? ""}>
-                      {r.entry.narration}
-                    </td>
-                  </tr>
-                ))}
-                {L.rows.length === 0 && (
-                  <tr>
-                    <td colSpan={12} className="py-6 text-center text-gray-500">
-                      No entries for this account{from || to ? " in these dates" : ""}.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={4}>Total · closing balance</td>
-                  <td className="num">{fmtMoney(totalDr)}</td>
-                  <td className="num">{fmtMoney(totalCr)}</td>
-                  <td className="num">{fmtDrCr(L.closing)}</td>
-                  <td colSpan={5} />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+          <DataTable
+            countLabel="entries"
+            empty={`No entries for this account${from || to ? " in these dates" : ""}.`}
+            columns={[
+              { key: "date", header: "Date", kind: "date" },
+              { key: "vch", header: "Vch No", className: "text-gray-500" },
+              { key: "type", header: "Transaction Type" },
+              { key: "other", header: "Particulars (other account)" },
+              { key: "dr", header: "Debit (came IN)", align: "right", total: "money" },
+              { key: "cr", header: "Credit (went OUT)", align: "right", total: "money" },
+              { key: "running", header: "Running balance", align: "right", className: "font-medium" },
+              { key: "commodity", header: "Commodity" },
+              { key: "qty", header: "Qty", align: "right" },
+              { key: "rate", header: "Rate", align: "right" },
+              { key: "bill", header: "Bill / Ref" },
+              { key: "narration", header: "Narration", className: "max-w-xs truncate" },
+            ]}
+            rows={[
+              {
+                key: "opening",
+                pin: "top",
+                cls: "section",
+                cells: {
+                  date: {
+                    t: commodityId ? "Opening balance (left out - commodity filter is on)" : from ? `Brought forward on ${fmtDate(from)}` : "Opening balance",
+                    span: 6,
+                  },
+                  running: fmtDrCr(L.opening),
+                },
+              },
+              ...L.rows.map((r) => ({
+                key: r.entry.id,
+                cells: {
+                  date: fmtDate(r.entry.date),
+                  vch: { t: `V-${String(r.entry.voucherNo).padStart(4, "0")}`, v: r.entry.voucherNo },
+                  type: ix.type.get(r.entry.typeId)?.name ?? "",
+                  other: r.other
+                    ? {
+                        t: r.other.name,
+                        n: (
+                          <Link href={`/ledger?account=${r.other.id}`} className="hover:text-amber-700 hover:underline">
+                            {r.other.name}
+                          </Link>
+                        ),
+                      }
+                    : "",
+                  dr: { t: fmtMoney(r.dr, { blankZero: true }), v: r.dr || null },
+                  cr: { t: fmtMoney(r.cr, { blankZero: true }), v: r.cr || null },
+                  running: { t: fmtDrCr(r.running), v: r.running },
+                  commodity: r.entry.commodityId ? ix.commodity.get(r.entry.commodityId)?.name ?? "" : "",
+                  qty: { t: fmtQty(r.entry.qty), v: r.entry.qty },
+                  rate: r.entry.qty ? fmtMoney(r.entry.amount / r.entry.qty) : "",
+                  bill: r.entry.billNo ?? "",
+                  narration: r.entry.narration ?? "",
+                },
+              })),
+              {
+                key: "closing",
+                pin: "bottom",
+                cls: "section",
+                cells: { date: { t: "Closing balance", span: 4 }, dr: fmtMoney(totalDr), cr: fmtMoney(totalCr), running: fmtDrCr(L.closing) },
+              },
+            ]}
+          />
         </div>
       )}
     </div>

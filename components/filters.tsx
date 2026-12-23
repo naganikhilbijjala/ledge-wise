@@ -9,6 +9,7 @@ export function AutoForm({ children, className }: { children: React.ReactNode; c
       className={className ?? "flex flex-wrap items-center gap-2 text-sm"}
       onChange={(e) => {
         const t = e.target as HTMLElement;
+        if (t.dataset.noauto !== undefined) return;
         if (t.tagName === "SELECT" || (t as HTMLInputElement).type === "date" || (t as HTMLInputElement).type === "checkbox")
           (e.currentTarget as HTMLFormElement).requestSubmit();
       }}

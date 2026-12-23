@@ -6,11 +6,13 @@
  *   arrows / Tab / Shift+Tab move      typing replaces the cell      Enter or F2 or double-click edits
  *   Enter or Tab saves and moves to the next typed-in cell (like Tally); Esc cancels
  *   Delete clears the cell              Ctrl+C / Ctrl+V copy & paste (also many rows pasted from Excel)
+ *   click a heading to sort; its ▾ opens an Excel-style filter (unsaved / blank rows stay at the bottom)
  * The parent owns the rows; the grid only reports edits (onChange) and when the
  * cursor leaves a row (onRowLeave), which is when the parent saves it.
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { applyView, ColumnMenu, distinctValues, HeaderTools, sortKeyOf, useColumnView } from "./column-menu";
 
 export type CellKind = "text" | "number" | "date" | "select" | "multiselect" | "checkbox" | "readonly";
 
@@ -42,6 +44,8 @@ export interface GridColumn<R> {
   cellClass?: (row: R) => string | undefined;
   render?: (row: R) => React.ReactNode;
   sticky?: boolean;
+  /** Value to sort by (defaults to the shown text, read as a number or date where it looks like one). */
+  sortValue?: (row: R) => string | number | null;
 }
 
 interface Props<R> {
@@ -59,6 +63,8 @@ interface Props<R> {
   startAt?: { row: number; col: number } | null;
   className?: string;
   footer?: React.ReactNode;
+  /** Rows kept at the bottom, outside sorting and filtering. Default: rows that are not saved yet (id null). */
+  isDraft?: (row: R) => boolean;
 }
 
 type Sel = { r: number; c: number };
@@ -66,6 +72,17 @@ type Move = "next" | "prev" | "down";
 type Edit = { r: number; c: number; text: string; hi: number; multi?: string[] };
 
 const editable = <R,>(col: GridColumn<R>, row: R) => col.kind !== "readonly" && !(col.readOnly?.(row) ?? false);
+
+/** What a cell "says", for filtering. */
+const cellText = <R,>(col: GridColumn<R>, row: R) =>
+  col.kind === "checkbox" ? (col.value?.(row) ? "Yes" : "No") : col.text(row);
+const cellSortKey = <R,>(col: GridColumn<R>, row: R) =>
+  col.sortValue
+    ? col.sortValue(row)
+    : col.kind === "checkbox"
+      ? (col.value?.(row) ? 0 : 1)
+      : sortKeyOf(col.text(row), col.kind === "date" ? "date" : col.kind === "number" || col.align === "right" ? "number" : "text");
+const defaultDraft = (row: unknown) => !!row && typeof row === "object" && "id" in row && (row as { id: unknown }).id == null;
 
 function matchOption(opts: Option[], text: string): Option | undefined {
   const t = text.trim().toLowerCase();
@@ -83,10 +100,53 @@ function filterOptions(opts: Option[], text: string): Option[] {
 }
 
 export function DataGrid<R>(props: Props<R>) {
-  const { rows, columns, rowKey, onChange, onRowLeave, onDeleteRow } = props;
+  const { columns, rowKey } = props;
+  const all = props.rows;
+
+  // ---- sorting / filtering: `view` lists indexes into props.rows, in the order shown ----
+  const cv = useColumnView();
+  const isDraft = props.isDraft ?? defaultDraft;
+  const colByKey = useMemo(() => new Map(columns.map((c) => [c.key, c])), [columns]);
+  const view = useMemo(() => {
+    if (!cv.active) return all.map((_, i) => i);
+    const body: number[] = [];
+    const tail: number[] = [];
+    all.forEach((r, i) => (isDraft(r) ? tail : body).push(i));
+    const ordered = applyView(
+      body.length,
+      (j, k) => { const c = colByKey.get(k); return c ? cellText(c, all[body[j]]) : ""; },
+      (j, k) => { const c = colByKey.get(k); return c ? cellSortKey(c, all[body[j]]) : null; },
+      cv.sort,
+      cv.filters,
+    ).map((j) => body[j]);
+    return [...ordered, ...tail];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, cv.active, cv.sort, cv.filters, colByKey]);
+  const rows = useMemo(() => view.map((i) => all[i]), [view, all]);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  // the parent always hears ORIGINAL row indexes
+  const onChange = useCallback((r: number, row: R) => props.onChange(viewRef.current[r] ?? r, row), [props.onChange]);
+  const onRowLeave = useMemo(
+    () => (props.onRowLeave ? (r: number) => props.onRowLeave!(viewRef.current[r] ?? r) : undefined),
+    [props.onRowLeave],
+  );
+  const onDeleteRow = useMemo(
+    () => (props.onDeleteRow ? (r: number) => props.onDeleteRow!(viewRef.current[r] ?? r) : undefined),
+    [props.onDeleteRow],
+  );
+  const rowClass = useMemo(
+    () => (props.rowClass ? (row: R, r: number) => props.rowClass!(row, viewRef.current[r] ?? r) : undefined),
+    [props.rowClass],
+  );
+  const rowEnd = useMemo(
+    () => (props.rowEnd ? (row: R, r: number) => props.rowEnd!(row, viewRef.current[r] ?? r) : undefined),
+    [props.rowEnd],
+  );
   const wrap = useRef<HTMLDivElement>(null);
   const cells = useRef(new Map<string, HTMLTableCellElement>());
-  const [sel, setSel] = useState<Sel | null>(props.startAt ? { r: props.startAt.row, c: props.startAt.col } : null);
+  const [sel, setSelState] = useState<Sel | null>(props.startAt ? { r: props.startAt.row, c: props.startAt.col } : null);
+  const selKey = useRef<string | null>(null);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const selRef = useRef(sel);
@@ -95,6 +155,21 @@ export function DataGrid<R>(props: Props<R>) {
   rowsRef.current = rows;
   const editRef = useRef(edit);
   editRef.current = edit;
+  /** Select a cell, remembering WHICH row it is so the cursor follows it when the order changes. */
+  const setSel = useCallback(
+    (s: Sel | null) => {
+      const row = s ? rowsRef.current[s.r] : undefined;
+      selKey.current = row ? rowKey(row) : null;
+      setSelState(s);
+    },
+    [rowKey],
+  );
+  useLayoutEffect(() => {
+    const s = selRef.current;
+    if (!s || !selKey.current || editRef.current) return;
+    const at = rows.findIndex((r) => rowKey(r) === selKey.current);
+    if (at >= 0 && at !== s.r) setSelState({ r: at, c: s.c });
+  }, [rows, rowKey]);
 
   const focusGrid = () => wrap.current?.focus({ preventScroll: true });
 
@@ -123,7 +198,7 @@ export function DataGrid<R>(props: Props<R>) {
       if (prev && prev.r !== nr) onRowLeave?.(prev.r);
       setSel({ r: nr, c: nc });
     },
-    [columns.length, onRowLeave],
+    [columns.length, onRowLeave, setSel],
   );
 
   /** Tab / Enter: go to the next typed-in cell (skipping worked-out ones), wrapping onto the next row. */
@@ -165,7 +240,7 @@ export function DataGrid<R>(props: Props<R>) {
     pendingNext.current = null;
     const c = columns.findIndex((col) => editable(col, rows[r + 1]));
     setSel({ r: r + 1, c: Math.max(0, c) });
-  }, [rows, columns]);
+  }, [rows, columns, setSel]);
 
   const applyText = useCallback(
     (r: number, c: number, text: string): boolean => {
@@ -327,12 +402,13 @@ export function DataGrid<R>(props: Props<R>) {
     [finishEdit, moveTo, startEdit],
   );
 
-  const totalWidth = columns.reduce((s, c) => s + c.width, 0) + (props.rowEnd ? props.rowEndWidth ?? 40 : 0);
+  const widthOf = (c: GridColumn<R>) => Math.max(c.width, 64) + 18;
+  const totalWidth = columns.reduce((s, c) => s + widthOf(c), 0) + (props.rowEnd ? props.rowEndWidth ?? 40 : 0);
   const stickyLeft = useMemo(() => {
     let x = 0;
     return columns.map((c) => {
       const left = x;
-      if (c.sticky) x += c.width;
+      if (c.sticky) x += Math.max(c.width, 64) + 18;
       return c.sticky ? left : undefined;
     });
   }, [columns]);
@@ -350,7 +426,7 @@ export function DataGrid<R>(props: Props<R>) {
         <table className="sheet table-fixed" style={{ width: totalWidth }}>
           <colgroup>
             {columns.map((c) => (
-              <col key={c.key} style={{ width: c.width }} />
+              <col key={c.key} style={{ width: widthOf(c) }} />
             ))}
             {props.rowEnd && <col style={{ width: props.rowEndWidth ?? 40 }} />}
           </colgroup>
@@ -361,9 +437,17 @@ export function DataGrid<R>(props: Props<R>) {
                   key={c.key}
                   title={c.title}
                   className={cn(c.align === "right" && "num", c.kind === "readonly" && "bg-gray-200/70", c.sticky && "z-20")}
-                  style={stickyLeft[i] !== undefined ? { left: stickyLeft[i], position: "sticky" } : undefined}
+                  style={stickyLeft[i] !== undefined ? { left: stickyLeft[i], position: "sticky", zIndex: 30 } : undefined}
                 >
-                  {c.header}
+                  <HeaderTools
+                    label={c.header}
+                    colKey={c.key}
+                    align={c.align}
+                    sort={cv.sort}
+                    filtered={!!cv.filters[c.key]}
+                    onSort={cv.cycleSort}
+                    onOpen={(key, anchor) => cv.setMenu({ key, anchor })}
+                  />
                 </th>
               ))}
               {props.rowEnd && <th />}
@@ -384,8 +468,8 @@ export function DataGrid<R>(props: Props<R>) {
                 onCellDown={onCellDown}
                 startEdit={startEdit}
                 cellsRef={cells}
-                rowClass={props.rowClass}
-                rowEnd={props.rowEnd}
+                rowClass={rowClass}
+                rowEnd={rowEnd}
               />
             ))}
           </tbody>
@@ -400,8 +484,36 @@ export function DataGrid<R>(props: Props<R>) {
           </span>
         )}
         {message && <span className="text-amber-700">{message}</span>}
+        {cv.active && (
+          <span className="flex items-center gap-1 rounded bg-amber-100 px-1.5 text-amber-800">
+            {Object.keys(cv.filters).length > 0 ? `Filtered: showing ${rows.filter((r) => !isDraft(r)).length} of ${all.filter((r) => !isDraft(r)).length}` : "Sorted"}
+            <button type="button" className="underline" onClick={cv.clearAll}>
+              clear
+            </button>
+          </span>
+        )}
         <span className="ml-auto hidden md:inline">Type to fill · Enter = save &amp; next box · Arrows move · Esc = cancel · Ctrl+V pastes rows from Excel</span>
       </div>
+      {cv.menu && colByKey.get(cv.menu.key) && (() => {
+        const col = colByKey.get(cv.menu.key)!;
+        const kind = col.kind === "date" ? "date" : col.kind === "number" || col.align === "right" ? "number" : "text";
+        return (
+          <ColumnMenu
+            key={cv.menu.key}
+            anchor={cv.menu.anchor}
+            title={typeof col.header === "string" ? col.header : col.key}
+            values={distinctValues(all.filter((r) => !isDraft(r)).map((r) => cellText(col, r)), kind)}
+            selected={cv.filters[col.key] ?? null}
+            sortDir={cv.sort?.key === col.key ? cv.sort.dir : null}
+            onSort={(dir) => cv.setSort(dir ? { key: col.key, dir } : null)}
+            onApply={(vals) => {
+              cv.setFilter(col.key, vals);
+              cv.setMenu(null);
+            }}
+            onClose={() => cv.setMenu(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

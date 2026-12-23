@@ -64,6 +64,18 @@ export default function HelpPage() {
           <li>On a phone: tap a box once to select it, tap again to type.</li>
           <li>You can copy rows in Excel and paste them into the Daybook with <b>Ctrl+V</b>.</li>
           <li>Grey columns are worked out automatically.</li>
+          <li>
+            Prefer a form? Click <b>+ New entry</b> at the top of the Daybook, or the <b>pencil</b> at the end of a row to change it.
+            <b> Save &amp; add another</b> keeps the date and type for the next line.
+          </li>
+          <li>
+            Pick the <b>Transaction Type</b> first: FROM and TO then list only the accounts that type allows (set on the Rules page),
+            and TO never offers the FROM account.
+          </li>
+          <li>
+            Every table sorts and filters like Excel: click a heading to sort (click again to reverse), or its <b>▾</b> to tick which
+            values to show. Unsaved and blank rows always stay at the bottom. <b>clear</b> in the bottom bar puts it back.
+          </li>
         </ul>
 
         <H>Cheat sheet</H>
