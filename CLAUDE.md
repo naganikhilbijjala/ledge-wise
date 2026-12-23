@@ -6,43 +6,39 @@
 - Skip automatic build verification unless requested
 
 ## Project Context
-- This is a Next.js 15 application with Prisma ORM
-- Uses PostgreSQL (Neon) as the database
-- Tailwind CSS for styling
-- Server actions pattern for data mutations
+- Next.js 15 (App Router) + Prisma + PostgreSQL (Neon), Tailwind, next-auth (credentials)
+- The app is a software copy of the family workbook "Turmeric Business Books.xlsx"
+  (Masters, Rules, Daybook, Processing, Stock, Ledger, Balances, Receivables, P&L, Loans, Dashboard).
+  Keep it plain and Excel-like. No fancy features unless asked.
+- The workbook holds private business data: never commit it (`*.xlsx` is gitignored).
 
-## Terminology (Tally-style accounting)
+## Layout
+- `app/(books)/*` - all pages (signed-in only). Editable pages use `components/grid/data-grid.tsx`
+  + `components/grid/use-sheet.ts` (saves a row when you leave it).
+- `lib/books/engine.ts` - ALL calculations (balances, ledger, stock, batches, receivables, P&L, loans,
+  dashboard, Check column). Pages only read from it. Pure functions, unit tested.
+- `lib/books/actions.ts` - server actions; every change writes an `AuditLog` row (Edit history page).
+- `lib/import/excel.ts` + `scripts/import-excel.ts` - workbook import.
+- DB tables are prefixed `book_*`; the `User` table is shared with the old app.
 
-### Voucher Types (UI)
-- Receipt = Cash/Bank received (type: IN, paymentMode: CASH)
-- Payment = Cash/Bank paid out (type: OUT, paymentMode: CASH)
-- Sales = Sold on credit/Udhar (type: IN, paymentMode: CREDIT)
-- Purchase = Bought on credit/Udhar (type: OUT, paymentMode: CREDIT)
-- Contra = Bank ↔ Cash transfers (type: TRANSFER)
+## Accounting model (same as the workbook)
+- Every Daybook line moves money FROM one account (Credit) TO another (Debit).
+- Balance is signed: + = Dr (they owe us / we hold it), - = Cr (we owe / income).
+  balance = opening + debits - credits.
+- Account groups: Cash, Bank, Customer, Farmer / Supplier, Mill / Service, Purchase, Expense, Income,
+  Capital / Loan, Other, Lender, Investment, Borrower.
+- Transaction types (Rules page) list which groups are allowed on FROM / TO. The Check column only warns.
+- GST: one GST % per line, posted to the single GST account chosen in Settings.
+  Sale (FROM is Income): customer Dr amount+GST, GST account Cr. Otherwise FROM Cr amount+GST, GST account Dr.
+- Stock quantities are in the commodity's own unit (mostly Quintal). Bought = qty on lines TO a Purchase
+  account; Sold = qty on lines FROM an Income account; Processing batches move input -> output.
+- Processing cost of a batch = expense lines whose Bill/Batch No equals the batch no.
+- Receivables: every debit to a customer is a bill; payments clear the oldest bill first (FIFO).
 
-### Internal Data Model
-- IN = Money/goods coming in (increases our assets or receivables)
-- OUT = Money/goods going out (decreases our assets or increases payables)
-- TRANSFER = Money moving between accounts
-
-### Ledger Display (Standard Accounting)
-- Debit column = Balance increase (money IN to account, or party owes us more)
-- Credit column = Balance decrease (money OUT from account, or we owe party more)
-
-### Party Balances
-- Debtors = People who owe us money (positive balance, Dr)
-- Creditors = People we owe money to (negative balance, Cr)
-
-### Stock
-- Stock quantities are stored in KG but displayed in Quintals (1 Quintal = 100 KG)
-
-### GST (Goods and Services Tax)
-- Business state: Telangana
-- GST Rate: 5% total
-- Intra-state (same state): CGST 2.5% + SGST 2.5%
-- Inter-state (different state): IGST 5%
-- GST is calculated based on party's state vs business state
-- GST amounts are posted to separate accounts:
-  - Purchase: GST_RECEIVABLE accounts (CGST Input, SGST Input, IGST Input)
-  - Sale: GST_PAYABLE accounts (CGST Output, SGST Output, IGST Output)
-- Party must have state set to enable GST calculation
+## Commands
+- `npm test` - engine tests + parity test against the workbook (skipped if the .xlsx is absent;
+  override path with `BOOKS_XLSX`).
+- `npm run import:excel -- "Turmeric Business Books.xlsx"` - dry run; add `--replace` to wipe the
+  book tables (users kept) and load the workbook.
+- `npm run create-user -- <username> <password> "<Full name>" [--admin]`
+- `npm run db:push` - apply `prisma/schema.prisma`.

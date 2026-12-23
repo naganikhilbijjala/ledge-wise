@@ -10,17 +10,11 @@
     "lint": "next lint",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
-    "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "db:seed": "tsx prisma/seed.ts",
+    "import:excel": "tsx scripts/import-excel.ts",
+    "create-user": "tsx scripts/create-user.ts",
     "test": "vitest run --config vitest.config.ts",
-    "test:unit": "vitest run --config vitest.config.ts",
-    "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test:all": "vitest run --config vitest.config.ts && vitest run --config vitest.integration.config.ts",
-    "test:watch": "vitest --config vitest.config.ts",
-    "test:e2e": "npx playwright test",
-    "test:e2e:ui": "npx playwright test --ui",
-    "test:e2e:headed": "npx playwright test --headed"
+    "test:watch": "vitest --config vitest.config.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
@@ -32,6 +26,7 @@
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "dotenv": "^16.4.5",
+    "exceljs": "^4.4.0",
     "lucide-react": "^0.460.0",
     "next": "^15.1.0",
     "next-auth": "^4.24.10",
@@ -40,7 +35,6 @@
     "tailwind-merge": "^2.5.4"
   },
   "devDependencies": {
-    "@playwright/test": "^1.58.1",
     "@prisma/adapter-neon": "^6.2.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.9.0",

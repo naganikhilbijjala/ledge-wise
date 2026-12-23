@@ -1,0 +1,162 @@
+import { describe, expect, it } from "vitest";
+import {
+  checkEntry,
+  computeBalances,
+  computeLedger,
+  computeReceivables,
+  computeStock,
+  indexBooks,
+  type BookAccount,
+  type BookEntry,
+  type BookType,
+  type Books,
+} from "@/lib/books/engine";
+import { parseUserDate } from "@/lib/books/dates";
+
+const acc = (id: string, group: string, opening = 0, extra: Partial<BookAccount> = {}): BookAccount => ({
+  id,
+  name: id,
+  group,
+  opening,
+  creditDays: null,
+  phone: null,
+  notes: null,
+  interestRate: null,
+  debtsSheetBalance: null,
+  isFinanceCost: false,
+  isActive: true,
+  sortOrder: 0,
+  ...extra,
+});
+const type = (id: string, from: string[], to: string[], extra: Partial<BookType> = {}): BookType => ({
+  id,
+  name: id,
+  fromGroups: from,
+  toGroups: to,
+  needsQty: false,
+  needsBill: false,
+  needsBatch: false,
+  needsParty: false,
+  isActive: true,
+  sortOrder: 0,
+  ...extra,
+});
+let v = 0;
+const entry = (date: string, typeId: string, fromId: string, toId: string, amount: number, extra: Partial<BookEntry> = {}): BookEntry => ({
+  id: `e${++v}`,
+  voucherNo: v,
+  date,
+  typeId,
+  fromId,
+  toId,
+  amount,
+  gstRate: null,
+  gstOverride: null,
+  billNo: null,
+  partyId: null,
+  commodityId: null,
+  qty: null,
+  narration: null,
+  ...extra,
+});
+
+function books(entries: BookEntry[]): Books {
+  return {
+    accounts: [acc("Cash", "Cash", 1000), acc("Sale", "Income"), acc("Ravi", "Customer"), acc("GST", "Other"), acc("Farmer", "Farmer / Supplier"), acc("Purchase", "Purchase"), acc("Capital", "Capital / Loan", -1000)],
+    types: [
+      type("Credit Sale", ["Income"], ["Customer"], { needsBill: true, needsQty: true }),
+      type("Payment Received", ["Customer"], ["Cash", "Bank"]),
+      type("Purchase", ["Farmer / Supplier", "Cash", "Bank"], ["Purchase"], { needsQty: true }),
+    ],
+    commodities: [{ id: "Powder", name: "Powder", unit: "Quintal", openingQty: 10, openingRate: 100, otherLoss: 0, sortOrder: 0 }],
+    entries,
+    batches: [],
+    gstAccountId: "GST",
+  };
+}
+
+describe("postings and balances", () => {
+  it("charges sale GST to the customer and credits the GST account", () => {
+    const ix = indexBooks(books([entry("2026-08-01", "Credit Sale", "Sale", "Ravi", 1000, { gstRate: 5, billNo: "B1", commodityId: "Powder", qty: 1 })]));
+    const b = computeBalances(ix);
+    expect(b.get("Ravi")!.balance).toBe(1050);
+    expect(b.get("Sale")!.balance).toBe(-1000);
+    expect(b.get("GST")!.balance).toBe(-50);
+    expect([...b.values()].reduce((s, r) => s + r.balance, 0)).toBe(0);
+  });
+
+  it("adds purchase GST to what we owe the farmer and debits the GST account", () => {
+    const ix = indexBooks(books([entry("2026-08-01", "Purchase", "Farmer", "Purchase", 2000, { gstRate: 5, commodityId: "Powder", qty: 2 })]));
+    const b = computeBalances(ix);
+    expect(b.get("Farmer")!.balance).toBe(-2100);
+    expect(b.get("Purchase")!.balance).toBe(2000);
+    expect(b.get("GST")!.balance).toBe(100);
+  });
+
+  it("ledger running balance starts from the opening and honours a date range", () => {
+    const ix = indexBooks(
+      books([
+        entry("2026-08-01", "Payment Received", "Ravi", "Cash", 200),
+        entry("2026-08-05", "Payment Received", "Ravi", "Cash", 300),
+      ]),
+    );
+    const l = computeLedger(ix, "Cash", { from: "2026-08-03" })!;
+    expect(l.opening).toBe(1200);
+    expect(l.rows.map((r) => r.running)).toEqual([1500]);
+  });
+});
+
+describe("receivables", () => {
+  it("clears the oldest bill first and reports days to collect", () => {
+    const ix = indexBooks(
+      books([
+        entry("2026-08-01", "Credit Sale", "Sale", "Ravi", 1000, { billNo: "B1" }),
+        entry("2026-08-10", "Credit Sale", "Sale", "Ravi", 500, { billNo: "B2" }),
+        entry("2026-08-20", "Payment Received", "Ravi", "Cash", 1200),
+      ]),
+    );
+    const bills = computeReceivables(ix, "2026-09-01");
+    expect(bills.map((b) => [b.billNo, b.balance, b.status, b.daysToCollect])).toEqual([
+      ["B1", 0, "PAID", 19],
+      ["B2", 300, "OVERDUE", null],
+    ]);
+  });
+});
+
+describe("check column", () => {
+  const ix = indexBooks(books([]));
+  const base = { date: "2026-08-01", typeId: "Credit Sale", fromId: "Sale", toId: "Ravi", amount: 100, gstRate: null, billNo: "B1", partyId: null, commodityId: "Powder", qty: 1 };
+  it("passes a good entry", () => expect(checkEntry(ix, base)).toBe("OK"));
+  it("says which group belongs on the TO side", () =>
+    expect(checkEntry(ix, { ...base, toId: "Cash" })).toBe("TO should be: Customer"));
+  it("asks for the bill number on a credit sale", () => expect(checkEntry(ix, { ...base, billNo: "" })).toBe("Enter the Bill No"));
+  it("asks for quantity where goods move", () => expect(checkEntry(ix, { ...base, qty: null })).toBe("Enter the quantity"));
+  it("flags a future date", () => expect(checkEntry(ix, { ...base, date: "2027-10-10" }, { today: "2026-12-23" })).toMatch(/future/));
+});
+
+describe("stock", () => {
+  it("closing = opening + bought - sold", () => {
+    const ix = indexBooks(
+      books([
+        entry("2026-08-01", "Purchase", "Farmer", "Purchase", 400, { commodityId: "Powder", qty: 2 }),
+        entry("2026-08-02", "Credit Sale", "Sale", "Ravi", 900, { commodityId: "Powder", qty: 5, billNo: "B" }),
+      ]),
+    );
+    const row = computeStock(ix).rows[0];
+    expect(row.closing).toBe(7);
+    expect(row.valuationRate).toBe((10 * 100 + 400) / 12);
+  });
+});
+
+describe("typing dates", () => {
+  it.each([
+    ["5.8.2026", "2026-08-05"],
+    ["05/08/26", "2026-08-05"],
+    [".1-09-2026", "2026-09-01"],
+    ["5/8", "2026-08-05"],
+    ["12", "2026-12-12"],
+    ["2026-08-05", "2026-08-05"],
+    ["31/2/2026", null],
+    ["abc", null],
+  ])("%s -> %s", (input, out) => expect(parseUserDate(input, "2026-12-01")).toBe(out));
+});

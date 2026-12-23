@@ -1,0 +1,130 @@
+import { PageHeader } from "@/components/shell";
+
+const CHEAT: [string, string, string, string][] = [
+  ["Drew cash from the bank", "Bank Withdrawal", "the bank", "Cash in Hand"],
+  ["Deposited cash into the bank", "Bank Deposit", "Cash in Hand", "the bank"],
+  ["Bought fingers from a farmer, pay later", "Purchase", "Farmer - <name>", "Purchase  (+ commodity & quantity)"],
+  ["Bought and paid cash on the spot", "Purchase", "Cash in Hand", "Purchase  (+ commodity & quantity)"],
+  ["Paid the farmer his pending money", "Payment to Farmer", "Cash / Bank", "Farmer - <name>  (no quantity)"],
+  ["Sent fingers to the mill, got powder back", "—", "—", "NOT a Daybook entry: one row on Processing"],
+  ["Mill charge for a batch", "Mill / Polishing Charge", "the mill", "Polishing / Milling Charges  (Batch No in Bill / Batch)"],
+  ["Lorry, coolie, gunny bags, market cess", "Transport / Labour / Packing / Market Cess", "Cash in Hand", "the expense head"],
+  ["SOLD powder on credit", "Credit Sale", "Sale", "<customer>  (+ Bill No, commodity, quantity)"],
+  ["SOLD for cash on the spot", "Cash Sale", "Sale", "Cash in Hand  (+ commodity & quantity)"],
+  ["Customer paid", "Payment Received", "<customer>", "Bank / Cash  (clears his oldest bill first)"],
+  ["Sale already paid by advance", "Sale Against Advance", "Sale", "<customer>"],
+  ["Bank charged interest or fees", "Bank Interest / Charges", "the bank", "Bank Interest & Charges"],
+  ["Paid interest to a lender", "Interest Paid", "Cash / Bank", "Interest on Loans  (lender in Party)"],
+  ["Took a loan / repaid a loan", "Loan Taken / Loan Principal Repaid", "lender / Cash or Bank", "Cash or Bank / lender"],
+  ["You or your brother paid a lender directly", "Loan Repaid by Owner", "Capital from <your name>", "the lender"],
+  ["Money taken home for household", "Personal / Household Drawing", "Cash in Hand", "Owner Drawings"],
+  ["1% commission on a cash purchase", "Commission Received", "Commision and CC", "Cash in Hand"],
+  ["Paid GST to the department", "GST", "the bank", "G S T"],
+  ["Lent money to an outsider / got it back", "Money Lent Out / Money Lent Returned", "Cash or Bank / borrower", "borrower / Cash or Bank"],
+];
+
+function H({ children }: { children: React.ReactNode }) {
+  return <h2 className="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-amber-800">{children}</h2>;
+}
+
+export default function HelpPage() {
+  return (
+    <div className="max-w-5xl pb-10">
+      <PageHeader title="How to run the books" sub="Same rules as the workbook. Only the Daybook needs daily typing." />
+      <div className="px-4 text-sm leading-relaxed text-gray-700">
+        <H>The only rule you need</H>
+        <p>
+          Every transaction has two sides. Money (or goods) <b>goes out of</b> one place - the <b>FROM</b> account - and <b>comes in to</b>{" "}
+          another - the <b>TO</b> account. Write both on one Daybook line.
+        </p>
+
+        <H>Daily routine (2 minutes)</H>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>Open the <b>Daybook</b>. The cursor is already on the blank line at the bottom.</li>
+          <li>
+            Type the date (just <b>5</b> means the 5th of this month), press <b>Enter</b>. Type a few letters of the transaction type and press{" "}
+            <b>Enter</b> - FROM and TO are often filled in for you. Fix them if needed, then the Amount.
+          </li>
+          <li>
+            Goods physically moved? Also fill <b>Commodity</b> and <b>Quantity</b> - on the purchase or sale line only, never on the payment
+            lines.
+          </li>
+          <li>Official GST invoice? Type the <b>GST %</b>. The GST and the total fill themselves in.</li>
+          <li>
+            Look at <b>Check</b>. It must say <span className="text-green-700">OK</span>. A pink row tells you exactly what is wrong. It warns,
+            it never blocks.
+          </li>
+          <li>Move to another line and the row saves itself (a green tick appears). That is all.</li>
+        </ol>
+
+        <H>Keys</H>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>Typing replaces a box · <b>Enter</b> saves the box and jumps to the next one (like Tally) · <b>Esc</b> cancels.</li>
+          <li>Arrow keys move around · <b>Delete</b> clears a box · <b>Ctrl+Delete</b> deletes the whole row (asks first).</li>
+          <li>On a phone: tap a box once to select it, tap again to type.</li>
+          <li>You can copy rows in Excel and paste them into the Daybook with <b>Ctrl+V</b>.</li>
+          <li>Grey columns are worked out automatically.</li>
+        </ul>
+
+        <H>Cheat sheet</H>
+        <div className="overflow-auto rounded border border-gray-300 bg-white">
+          <table className="sheet w-full">
+            <thead>
+              <tr>
+                <th>What happened</th>
+                <th>Transaction Type</th>
+                <th>FROM (goes out of)</th>
+                <th>TO (comes in to)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {CHEAT.map((r) => (
+                <tr key={r[0]}>
+                  {r.map((c, i) => (
+                    <td key={i} className={i === 0 ? "font-medium" : ""}>
+                      {c}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <H>Fingers and powder are two different things</H>
+        <p>
+          You buy Turmeric Fingers and sell Turmeric Powder (or Polish). What turns one into the other is a batch on <b>Processing</b>: fingers
+          in, powder out, the loss works itself out. Put the batch number on the mill charge in the Daybook and the true cost of a quintal of
+          powder appears on Processing and Stock.
+        </p>
+
+        <H>Golden rules</H>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>Quantity goes ONCE per lot of goods - on the purchase line and the sale line. Never on payment, mill or lorry lines.</li>
+          <li>Always put the Bill No on a credit sale. Receipts do not need it - payments clear the oldest bill first.</li>
+          <li>New customer, farmer or expense head? Add it on the blank row in <b>Masters</b> first. Renaming later is safe.</li>
+          <li>
+            A mistake can simply be corrected - the app keeps every change in <b>Edit history</b> with who made it, so the trail stays honest.
+          </li>
+        </ul>
+
+        <H>Setting up and backups</H>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            <b>Masters</b>: opening balances (Dr = you hold it / they owe you, Cr = you owe it), Credit Days for customers, interest rates for
+            lenders and the Debts sheet figure for each lender.
+          </li>
+          <li>
+            <b>Stock</b>: opening quantity and rate for each commodity, and Other Loss after a physical count.
+          </li>
+          <li>
+            <b>Rules &amp; Settings</b>: which accounts belong on each side of a transaction type, the GST account, and logins.
+          </li>
+          <li>
+            The <b>Excel</b> button on the Daybook downloads everything as a workbook - keep one as a backup now and then.
+          </li>
+        </ul>
+      </div>
+    </div>
+  );
+}

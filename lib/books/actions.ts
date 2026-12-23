@@ -1,0 +1,406 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getServerSession } from "next-auth";
+import { hash } from "bcryptjs";
+import { Prisma } from "@prisma/client";
+import prisma from "@/lib/prisma";
+import { authOptions } from "@/lib/auth";
+import { GROUPS, SETTING_GST_ACCOUNT } from "./constants";
+import { isValidISO } from "./dates";
+
+export type Result<T = { id: string }> = { ok: true; data: T } | { ok: false; error: string };
+
+async function requireUser(admin = false) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) throw new Error("Please sign in again");
+  if (admin && !session.user.isAdmin) throw new Error("Only an admin can do this");
+  return { id: session.user.id, name: session.user.name ?? session.user.username };
+}
+
+async function audit(
+  user: { id: string; name: string },
+  action: string,
+  entity: string,
+  entityId: string,
+  summary: string,
+  before?: unknown,
+  after?: unknown,
+) {
+  await prisma.auditLog.create({
+    data: {
+      userId: user.id,
+      userName: user.name,
+      action,
+      entity,
+      entityId,
+      summary,
+      before: before === undefined ? undefined : (JSON.parse(JSON.stringify(before)) as Prisma.InputJsonValue),
+      after: after === undefined ? undefined : (JSON.parse(JSON.stringify(after)) as Prisma.InputJsonValue),
+    },
+  });
+}
+
+async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
+  try {
+    return { ok: true, data: await fn() };
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError) {
+      if (e.code === "P2002") return { ok: false, error: "That name is already used - names must be unique" };
+      if (e.code === "P2003") return { ok: false, error: "It is still used by entries, so it cannot be deleted" };
+    }
+    return { ok: false, error: e instanceof Error ? e.message : "Something went wrong" };
+  }
+}
+
+const clean = (s: string | null | undefined) => {
+  const t = (s ?? "").trim();
+  return t === "" ? null : t;
+};
+const finite = (n: number | null | undefined) => (n === null || n === undefined || !Number.isFinite(n) ? null : n);
+
+function revalidateAll() {
+  revalidatePath("/", "layout");
+}
+
+// ---------------------------------------------------------------- Daybook entries
+
+export interface EntryInput {
+  id?: string | null;
+  date: string | null;
+  typeId: string | null;
+  fromId: string | null;
+  toId: string | null;
+  amount: number | null;
+  gstRate: number | null;
+  gstOverride: number | null;
+  billNo: string | null;
+  partyId: string | null;
+  commodityId: string | null;
+  qty: number | null;
+  narration: string | null;
+}
+
+export async function saveEntry(input: EntryInput): Promise<Result<{ id: string; voucherNo: number }>> {
+  return run(async () => {
+    const user = await requireUser();
+    if (!input.date || !isValidISO(input.date)) throw new Error("Enter a valid date");
+    if (!input.typeId) throw new Error("Pick a Transaction Type");
+    if (!input.fromId || !input.toId) throw new Error("Fill FROM and TO");
+    const amount = finite(input.amount);
+    if (amount === null) throw new Error("Enter the amount");
+    const data = {
+      date: new Date(input.date),
+      typeId: input.typeId,
+      fromId: input.fromId,
+      toId: input.toId,
+      amount,
+      gstRate: finite(input.gstRate),
+      gstOverride: finite(input.gstOverride),
+      billNo: clean(input.billNo),
+      partyId: input.partyId || null,
+      commodityId: input.commodityId || null,
+      qty: finite(input.qty) || null,
+      narration: clean(input.narration),
+      updatedById: user.id,
+    };
+    if (input.id) {
+      const before = await prisma.entry.findUniqueOrThrow({ where: { id: input.id } });
+      const e = await prisma.entry.update({ where: { id: input.id }, data });
+      await audit(user, "update", "entry", e.id, `Changed V-${String(e.voucherNo).padStart(4, "0")}`, before, e);
+      revalidateAll();
+      return { id: e.id, voucherNo: e.voucherNo };
+    }
+    const e = await prisma.entry.create({ data: { ...data, createdById: user.id } });
+    await audit(user, "create", "entry", e.id, `Added V-${String(e.voucherNo).padStart(4, "0")}`, undefined, e);
+    revalidateAll();
+    return { id: e.id, voucherNo: e.voucherNo };
+  });
+}
+
+export async function deleteEntry(id: string): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const before = await prisma.entry.delete({ where: { id } });
+    await audit(user, "delete", "entry", id, `Deleted V-${String(before.voucherNo).padStart(4, "0")}`, before);
+    revalidateAll();
+    return { id };
+  });
+}
+
+// ---------------------------------------------------------------- Masters (accounts)
+
+export interface AccountInput {
+  id?: string | null;
+  name: string;
+  group: string;
+  openingBalance: number | null;
+  creditDays: number | null;
+  phone: string | null;
+  notes: string | null;
+  interestRate: number | null;
+  debtsSheetBalance: number | null;
+  isFinanceCost: boolean;
+  isActive: boolean;
+}
+
+export async function saveAccount(input: AccountInput): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const name = clean(input.name);
+    if (!name) throw new Error("Enter the account name");
+    if (!(GROUPS as readonly string[]).includes(input.group)) throw new Error("Pick a group");
+    const data = {
+      name,
+      group: input.group,
+      openingBalance: finite(input.openingBalance) ?? 0,
+      creditDays: finite(input.creditDays),
+      phone: clean(input.phone),
+      notes: clean(input.notes),
+      interestRate: finite(input.interestRate),
+      debtsSheetBalance: finite(input.debtsSheetBalance),
+      isFinanceCost: !!input.isFinanceCost,
+      isActive: input.isActive !== false,
+    };
+    if (input.id) {
+      const before = await prisma.account.findUniqueOrThrow({ where: { id: input.id } });
+      const a = await prisma.account.update({ where: { id: input.id }, data });
+      await audit(user, "update", "account", a.id, `Changed account ${a.name}`, before, a);
+      revalidateAll();
+      return { id: a.id };
+    }
+    const max = await prisma.account.aggregate({ _max: { sortOrder: true } });
+    const a = await prisma.account.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
+    await audit(user, "create", "account", a.id, `Added account ${a.name}`, undefined, a);
+    revalidateAll();
+    return { id: a.id };
+  });
+}
+
+export async function deleteAccount(id: string): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const used = await prisma.entry.count({ where: { OR: [{ fromId: id }, { toId: id }, { partyId: id }] } });
+    if (used) throw new Error(`Used in ${used} Daybook entries - untick "Active" instead of deleting`);
+    const before = await prisma.account.delete({ where: { id } });
+    await audit(user, "delete", "account", id, `Deleted account ${before.name}`, before);
+    revalidateAll();
+    return { id };
+  });
+}
+
+// ---------------------------------------------------------------- Processing batches
+
+export interface BatchInput {
+  id?: string | null;
+  batchNo: string;
+  date: string | null;
+  millId: string | null;
+  inputCommodityId: string | null;
+  inputQty: number | null;
+  outputCommodityId: string | null;
+  outputQty: number | null;
+  notes: string | null;
+}
+
+export async function saveBatch(input: BatchInput): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const batchNo = clean(input.batchNo);
+    if (!batchNo) throw new Error("Enter the Batch No");
+    if (!input.inputCommodityId) throw new Error("Pick the INPUT commodity");
+    if (input.date && !isValidISO(input.date)) throw new Error("Enter a valid date");
+    const data = {
+      batchNo,
+      date: input.date ? new Date(input.date) : null,
+      millId: input.millId || null,
+      inputCommodityId: input.inputCommodityId,
+      inputQty: finite(input.inputQty) ?? 0,
+      outputCommodityId: input.outputCommodityId || null,
+      outputQty: finite(input.outputQty),
+      notes: clean(input.notes),
+    };
+    if (input.id) {
+      const before = await prisma.batch.findUniqueOrThrow({ where: { id: input.id } });
+      const b = await prisma.batch.update({ where: { id: input.id }, data });
+      await audit(user, "update", "batch", b.id, `Changed batch ${b.batchNo}`, before, b);
+      revalidateAll();
+      return { id: b.id };
+    }
+    const max = await prisma.batch.aggregate({ _max: { sortOrder: true } });
+    const b = await prisma.batch.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
+    await audit(user, "create", "batch", b.id, `Added batch ${b.batchNo}`, undefined, b);
+    revalidateAll();
+    return { id: b.id };
+  });
+}
+
+export async function deleteBatch(id: string): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const before = await prisma.batch.delete({ where: { id } });
+    await audit(user, "delete", "batch", id, `Deleted batch ${before.batchNo}`, before);
+    revalidateAll();
+    return { id };
+  });
+}
+
+// ---------------------------------------------------------------- Commodities (Stock sheet inputs)
+
+export interface CommodityInput {
+  id?: string | null;
+  name: string;
+  unit: string;
+  openingQty: number | null;
+  openingRate: number | null;
+  otherLoss: number | null;
+}
+
+export async function saveCommodity(input: CommodityInput): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const name = clean(input.name);
+    if (!name) throw new Error("Enter the commodity name");
+    const data = {
+      name,
+      unit: clean(input.unit) ?? "Quintal",
+      openingQty: finite(input.openingQty) ?? 0,
+      openingRate: finite(input.openingRate) ?? 0,
+      otherLoss: finite(input.otherLoss) ?? 0,
+    };
+    if (input.id) {
+      const before = await prisma.commodity.findUniqueOrThrow({ where: { id: input.id } });
+      const c = await prisma.commodity.update({ where: { id: input.id }, data });
+      await audit(user, "update", "commodity", c.id, `Changed commodity ${c.name}`, before, c);
+      revalidateAll();
+      return { id: c.id };
+    }
+    const max = await prisma.commodity.aggregate({ _max: { sortOrder: true } });
+    const c = await prisma.commodity.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
+    await audit(user, "create", "commodity", c.id, `Added commodity ${c.name}`, undefined, c);
+    revalidateAll();
+    return { id: c.id };
+  });
+}
+
+export async function deleteCommodity(id: string): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const used =
+      (await prisma.entry.count({ where: { commodityId: id } })) +
+      (await prisma.batch.count({ where: { OR: [{ inputCommodityId: id }, { outputCommodityId: id }] } }));
+    if (used) throw new Error(`Used in ${used} entries/batches, so it cannot be deleted`);
+    const before = await prisma.commodity.delete({ where: { id } });
+    await audit(user, "delete", "commodity", id, `Deleted commodity ${before.name}`, before);
+    revalidateAll();
+    return { id };
+  });
+}
+
+// ---------------------------------------------------------------- Rules (transaction types)
+
+export interface TxnTypeInput {
+  id?: string | null;
+  name: string;
+  fromGroups: string[];
+  toGroups: string[];
+  needsQty: boolean;
+  needsBill: boolean;
+  needsBatch: boolean;
+  needsParty: boolean;
+  isActive: boolean;
+}
+
+export async function saveTxnType(input: TxnTypeInput): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const name = clean(input.name);
+    if (!name) throw new Error("Enter the transaction type name");
+    const valid = (g: string[]) => g.filter((x) => (GROUPS as readonly string[]).includes(x));
+    const data = {
+      name,
+      fromGroups: valid(input.fromGroups ?? []),
+      toGroups: valid(input.toGroups ?? []),
+      needsQty: !!input.needsQty,
+      needsBill: !!input.needsBill,
+      needsBatch: !!input.needsBatch,
+      needsParty: !!input.needsParty,
+      isActive: input.isActive !== false,
+    };
+    if (input.id) {
+      const before = await prisma.txnType.findUniqueOrThrow({ where: { id: input.id } });
+      const t = await prisma.txnType.update({ where: { id: input.id }, data });
+      await audit(user, "update", "txnType", t.id, `Changed rule ${t.name}`, before, t);
+      revalidateAll();
+      return { id: t.id };
+    }
+    const max = await prisma.txnType.aggregate({ _max: { sortOrder: true } });
+    const t = await prisma.txnType.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
+    await audit(user, "create", "txnType", t.id, `Added rule ${t.name}`, undefined, t);
+    revalidateAll();
+    return { id: t.id };
+  });
+}
+
+export async function deleteTxnType(id: string): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const used = await prisma.entry.count({ where: { typeId: id } });
+    if (used) throw new Error(`Used in ${used} Daybook entries - untick "Active" instead of deleting`);
+    const before = await prisma.txnType.delete({ where: { id } });
+    await audit(user, "delete", "txnType", id, `Deleted rule ${before.name}`, before);
+    revalidateAll();
+    return { id };
+  });
+}
+
+// ---------------------------------------------------------------- Settings & users
+
+export async function setGstAccount(accountId: string): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    await prisma.setting.upsert({
+      where: { key: SETTING_GST_ACCOUNT },
+      update: { value: accountId },
+      create: { key: SETTING_GST_ACCOUNT, value: accountId },
+    });
+    await audit(user, "update", "setting", SETTING_GST_ACCOUNT, "Changed the GST account", undefined, { accountId });
+    revalidateAll();
+    return { id: accountId };
+  });
+}
+
+export async function createUser(input: { username: string; name: string; password: string; isAdmin: boolean }): Promise<Result> {
+  return run(async () => {
+    const admin = await requireUser(true);
+    const username = clean(input.username)?.toLowerCase();
+    if (!username) throw new Error("Enter a username");
+    if ((input.password ?? "").length < 6) throw new Error("Password must be at least 6 characters");
+    const u = await prisma.user.create({
+      data: { username, name: clean(input.name) ?? username, passwordHash: await hash(input.password, 12), isAdmin: !!input.isAdmin },
+    });
+    await audit(admin, "create", "user", u.id, `Added user ${u.username}`);
+    revalidatePath("/settings");
+    return { id: u.id };
+  });
+}
+
+export async function updateUser(id: string, input: { isActive?: boolean; isAdmin?: boolean; password?: string }): Promise<Result> {
+  return run(async () => {
+    const admin = await requireUser(true);
+    if (id === admin.id && (input.isActive === false || input.isAdmin === false))
+      throw new Error("You cannot remove your own access");
+    if (input.password !== undefined && input.password.length < 6) throw new Error("Password must be at least 6 characters");
+    const u = await prisma.user.update({
+      where: { id },
+      data: {
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        ...(input.isAdmin !== undefined ? { isAdmin: input.isAdmin } : {}),
+        ...(input.password ? { passwordHash: await hash(input.password, 12) } : {}),
+      },
+    });
+    await audit(admin, "update", "user", u.id, `Changed user ${u.username}${input.password ? " (new password)" : ""}`);
+    revalidatePath("/settings");
+    return { id: u.id };
+  });
+}

@@ -57,3 +57,54 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* ---------------------------------------------------------------- spreadsheet look */
+@layer components {
+  .sheet {
+    @apply border-separate border-spacing-0 text-[13px] leading-tight tabular-nums;
+  }
+  .sheet th {
+    @apply sticky top-0 z-10 border-b border-r border-gray-300 bg-gray-100 px-2 py-1.5 text-left text-[12px] font-semibold text-gray-700 whitespace-nowrap;
+  }
+  .sheet td {
+    @apply border-b border-r border-gray-200 px-2 py-1 whitespace-nowrap;
+  }
+  .sheet tr:hover td {
+    @apply bg-amber-50/40;
+  }
+  .sheet td.num,
+  .sheet th.num {
+    @apply text-right;
+  }
+  .sheet tfoot td {
+    @apply sticky bottom-0 border-t-2 border-gray-400 bg-gray-50 font-semibold;
+  }
+  .sheet .section td {
+    @apply bg-gray-50 pt-3 font-semibold text-gray-800;
+  }
+  .page-title {
+    @apply text-lg font-semibold text-gray-900;
+  }
+  .page-sub {
+    @apply text-sm text-gray-500;
+  }
+  .card {
+    @apply rounded-lg border border-gray-200 bg-white;
+  }
+  .field {
+    @apply h-8 rounded border border-gray-300 bg-white px-2 text-sm focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-full {
+    overflow: visible !important;
+    height: auto !important;
+  }
+  body {
+    background: white;
+  }
+}

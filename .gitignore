@@ -41,3 +41,6 @@ prisma/migrations/
 .idea/
 .vscode/
 .claude/settings.local.json
+
+# private business data - never commit
+*.xlsx

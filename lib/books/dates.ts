@@ -1,0 +1,105 @@
+// Dates are passed around as ISO "YYYY-MM-DD" strings to avoid timezone bugs.
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Today's date in India, as YYYY-MM-DD. */
+export function todayIST(): string {
+  const now = new Date(Date.now() + 5.5 * 3600 * 1000);
+  return now.toISOString().slice(0, 10);
+}
+
+export function toISO(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+function dayNumber(iso: string): number {
+  return Math.floor(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000);
+}
+
+/** b - a in days. */
+export function daysBetween(a: string, b: string): number {
+  return dayNumber(b) - dayNumber(a);
+}
+
+export function addDays(iso: string, days: number): string {
+  return new Date((dayNumber(iso) + days) * 86400000).toISOString().slice(0, 10);
+}
+
+export function isValidISO(s: unknown): s is string {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + "T00:00:00Z");
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+/** "2026-08-05" -> "05/08/2026" */
+export function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+}
+
+/** "2026-08" -> "Aug 2026" */
+export function fmtMonth(key: string): string {
+  return `${MONTHS[+key.slice(5, 7) - 1]} ${key.slice(0, 4)}`;
+}
+
+export function monthKey(iso: string): string {
+  return iso.slice(0, 7);
+}
+
+export function monthStart(key: string): string {
+  return `${key}-01`;
+}
+
+export function monthEnd(key: string): string {
+  const y = +key.slice(0, 4);
+  const m = +key.slice(5, 7);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+/** Month keys from a to b inclusive. */
+export function monthRange(a: string, b: string): string[] {
+  const out: string[] = [];
+  let y = +a.slice(0, 4);
+  let m = +a.slice(5, 7);
+  const end = +b.slice(0, 4) * 12 + +b.slice(5, 7);
+  while (y * 12 + m <= end) {
+    out.push(`${y}-${String(m).padStart(2, "0")}`);
+    m++;
+    if (m > 12) {
+      m = 1;
+      y++;
+    }
+  }
+  return out;
+}
+
+/** Indian financial year (Apr-Mar) that contains the date, e.g. "2026-27". */
+export function financialYear(iso: string): string {
+  const y = +iso.slice(0, 4);
+  const start = +iso.slice(5, 7) >= 4 ? y : y - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
+export function fyRange(fy: string): { from: string; to: string } {
+  const start = +fy.slice(0, 4);
+  return { from: `${start}-04-01`, to: `${start + 1}-03-31` };
+}
+
+/**
+ * Parse what a person types in a date cell. Accepts
+ *   5/8/2026, 05-08-2026, 5.8.2026, 5/8/26, 5/8 (this year), 5 (this month), 2026-08-05.
+ * `ref` supplies the missing month/year (usually the previous row's date).
+ */
+export function parseUserDate(input: string, ref: string = todayIST()): string | null {
+  const s = input.trim().replace(/^[.\-/]+/, "");
+  if (!s) return null;
+  if (isValidISO(s)) return s;
+  const parts = s.split(/[\s./-]+/).filter(Boolean);
+  if (parts.length === 0 || parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null;
+  const d = +parts[0];
+  const m = parts.length >= 2 ? +parts[1] : +ref.slice(5, 7);
+  let y = parts.length === 3 ? +parts[2] : +ref.slice(0, 4);
+  if (y < 100) y += 2000;
+  const iso = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  return isValidISO(iso) ? iso : null;
+}

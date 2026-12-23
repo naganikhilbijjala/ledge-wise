@@ -8,7 +8,6 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["lib/__tests__/**/*.test.ts"],
-    exclude: ["lib/__tests__/**/*.integration.test.ts"],
+    include: ["lib/**/*.test.ts"],
   },
 });

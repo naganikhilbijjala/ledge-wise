@@ -1,5 +1,7 @@
-// LedgeWise - Parallel Ledger System for Turmeric Business
-// Database: Neon PostgreSQL with Prisma ORM
+// LedgeWise - turmeric business books.
+// Mirrors the "Turmeric Business Books" workbook: Masters, Rules, Daybook,
+// Processing and Stock are stored; everything else (Ledger, Balances,
+// Receivables, P&L, Dashboard) is calculated from them in lib/books/engine.ts.
 
 generator client {
   provider = "prisma-client-js"
@@ -10,62 +12,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Account types: Cash, Bank, Loan, GST
-enum AccountType {
-  CASH
-  BANK
-  LOAN_GIVEN     // Money lent out (receivable)
-  LOAN_TAKEN     // Money borrowed (payable)
-  GST_PAYABLE    // GST liability (CGST, SGST, IGST we need to pay)
-  GST_RECEIVABLE // GST input credit (GST we can claim)
-}
-
-// Transaction direction
-enum TransactionType {
-  IN       // Credit - Money coming in
-  OUT      // Debit - Money going out
-  TRANSFER // Transfer - Money moving between accounts
-}
-
-// Party type
-enum PartyType {
-  CUSTOMER  // People who sell turmeric to us
-  VENDOR    // Big buyers like Priya
-  LENDER    // People we borrow from
-  BORROWER  // People we lend to
-}
-
-// Commodity types for stock tracking
-enum CommodityType {
-  TURMERIC_RAW
-  TURMERIC_POWDER
-  MAIZE
-  OTHER
-}
-
-// Stock movement type
-enum StockMovementType {
-  PURCHASE     // Buying from farmers
-  PROCESSING   // Converting raw to powder
-  SALE         // Selling to vendors
-  ADJUSTMENT   // Manual adjustments
-}
-
-// Whether transaction is official (Tally) or parallel
-enum LedgerType {
-  OFFICIAL   // Goes to Tally
-  PARALLEL   // Kept separate
-}
-
-// Payment mode - affects party balance calculation
-enum PaymentMode {
-  CASH    // Paid immediately - no party balance impact
-  CREDIT  // On credit - affects party outstanding balance
-}
-
-// ============================================
-// USERS - Authentication
-// ============================================
+// Unchanged from the previous app, so existing logins keep working.
 model User {
   id           String   @id @default(cuid())
   username     String   @unique
@@ -76,269 +23,155 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  // Relations - user owns all their data
-  accounts       Account[]
-  parties        Party[]
-  transactions   Transaction[]
-  loans          Loan[]
-  stocks         Stock[]
-  stockMovements StockMovement[]
-  categories     Category[]
-
   @@index([username])
 }
 
-// ============================================
-// ACCOUNTS - Track Cash, Bank, Loans
-// ============================================
+// MASTERS sheet: every person, bank, income and expense head.
 model Account {
-  id             String      @id @default(cuid())
-  name           String      // e.g., "Cash", "HDFC Bank", "SBI Account"
-  type           AccountType
-  currentBalance Decimal     @default(0) @db.Decimal(15, 2)
-  description    String?
-  isActive       Boolean     @default(true)
-  isDeleted      Boolean     @default(false)
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  id             String   @id @default(cuid())
+  name           String   @unique
+  group          String // one of GROUPS in lib/books/constants.ts
+  // Signed opening balance: positive = Dr, negative = Cr.
+  openingBalance Decimal  @default(0) @db.Decimal(15, 2)
+  creditDays     Int?
+  phone          String?
+  notes          String?
+  // Yearly interest rate as a fraction (0.15 = 15%). Used for lenders and OD banks.
+  interestRate   Decimal? @db.Decimal(8, 5)
+  // Loan Tie-Out: what the separate Debts sheet says is still owed to this lender.
+  debtsSheetBalance Decimal? @db.Decimal(15, 2)
+  // Shown under FINANCE COST in the P&L instead of operating expenses.
+  isFinanceCost  Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  // Owner (optional during migration, will be required after data migration)
-  userId String?
-  user   User?   @relation(fields: [userId], references: [id])
+  entriesFrom  Entry[] @relation("EntryFrom")
+  entriesTo    Entry[] @relation("EntryTo")
+  entriesParty Entry[] @relation("EntryParty")
+  batches      Batch[]
 
-  transactionsFrom Transaction[] @relation("FromAccount")
-  transactionsTo   Transaction[] @relation("ToAccount")
-
-  @@index([type])
-  @@index([isActive])
-  @@index([userId])
-  @@index([isDeleted])
+  @@map("book_accounts")
 }
 
-// ============================================
-// PARTIES - Customers, Vendors, Lenders
-// ============================================
-model Party {
-  id           String    @id @default(cuid())
-  name         String
-  type         PartyType
-  phone        String?
-  address      String?
-  state        String?   // Indian state for GST calculation (e.g., "Telangana", "Maharashtra")
-  gstNumber    String?   // GST registration number (if registered)
-  totalDue     Decimal   @default(0) @db.Decimal(15, 2) // Positive = they owe us, Negative = we owe them
-  notes        String?
-  isActive     Boolean   @default(true)
-  isDeleted    Boolean   @default(false)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-
-  // Owner (optional during migration, will be required after data migration)
-  userId String?
-  user   User?   @relation(fields: [userId], references: [id])
-
-  transactions   Transaction[]
-  stockMovements StockMovement[]
-  loans          Loan[]
-
-  @@index([type])
-  @@index([isActive])
-  @@index([name])
-  @@index([userId])
-  @@index([isDeleted])
-}
-
-// ============================================
-// TRANSACTIONS - All money movements
-// ============================================
-model Transaction {
-  id          String          @id @default(cuid())
-  amount      Decimal         @db.Decimal(15, 2)
-  type        TransactionType
-  date        DateTime        @default(now())
-  description String?
-  category    String?         // e.g., "Turmeric Purchase", "Loan Repayment", "Transport"
-  ledgerType  LedgerType      @default(PARALLEL)
-  paymentMode PaymentMode     @default(CASH)  // CASH = settled, CREDIT = affects party balance
-
-  // Owner (optional during migration, will be required after data migration)
-  userId String?
-  user   User?   @relation(fields: [userId], references: [id])
-
-  // References
-  accountId String
-  account   Account @relation("FromAccount", fields: [accountId], references: [id])
-
-  // For transfers: destination account
-  toAccountId String?
-  toAccount   Account? @relation("ToAccount", fields: [toAccountId], references: [id])
-
-  partyId String?
-  party   Party?  @relation(fields: [partyId], references: [id])
-
-  // Stock fields (embedded instead of separate StockMovement table)
-  stockId           String?             // Reference to Stock item
-  stock             Stock?              @relation(fields: [stockId], references: [id])
-  stockMovementType StockMovementType?  // PURCHASE, SALE, PROCESSING, ADJUSTMENT
-  stockQuantity     Decimal?            @db.Decimal(15, 3) // Quantity in KG
-  stockPricePerKg   Decimal?            @db.Decimal(15, 2) // Price per KG
-
-  // Legacy: Link to old stock movement (for migration, will be removed later)
-  stockMovementId String?        @unique
-  stockMovement   StockMovement? @relation(fields: [stockMovementId], references: [id])
-
-  // Link to loan if this is an EMI payment
-  loanId String?
-  loan   Loan?   @relation(fields: [loanId], references: [id])
-
-  // Metadata
-  receiptNumber String?
-  isReconciled  Boolean  @default(false) // Marked when entered in Tally
-  isDeleted     Boolean  @default(false)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  @@index([date])
-  @@index([accountId])
-  @@index([partyId])
-  @@index([ledgerType])
-  @@index([isReconciled])
-  @@index([category])
-  @@index([userId])
-  @@index([isDeleted])
-  @@index([stockId])
-}
-
-// ============================================
-// LOANS - Track informal/formal loans
-// ============================================
-model Loan {
-  id           String      @id @default(cuid())
-  principal    Decimal     @db.Decimal(15, 2)
-  interestRate Decimal     @default(0) @db.Decimal(5, 2) // Annual percentage
-  startDate    DateTime    @default(now())
-  endDate      DateTime?
-  emiAmount    Decimal?    @db.Decimal(15, 2)
-
-  // Current status
-  outstandingBalance Decimal @db.Decimal(15, 2)
-  totalPaid          Decimal @default(0) @db.Decimal(15, 2)
-
-  // Type: Are we the lender or borrower?
-  isGiven Boolean // true = we gave loan, false = we took loan
-
-  // Owner (optional during migration, will be required after data migration)
-  userId String?
-  user   User?   @relation(fields: [userId], references: [id])
-
-  // Party reference
-  partyId String
-  party   Party  @relation(fields: [partyId], references: [id])
-
-  description String?
+// RULES sheet: transaction types and which groups belong on each side.
+model TxnType {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  fromGroups  String[] // empty = anything allowed
+  toGroups    String[]
+  needsQty    Boolean  @default(false)
+  needsBill   Boolean  @default(false)
+  needsBatch  Boolean  @default(false)
+  needsParty  Boolean  @default(false)
   isActive    Boolean  @default(true)
-  isDeleted   Boolean  @default(false)
+  sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  // EMI payments linked to this loan
-  transactions Transaction[]
+  entries Entry[]
 
-  @@index([partyId])
-  @@index([isActive])
-  @@index([isGiven])
-  @@index([userId])
-  @@index([isDeleted])
+  @@map("book_txn_types")
 }
 
-// ============================================
-// STOCK - Track commodity inventory
-// ============================================
-model Stock {
-  id            String        @id @default(cuid())
-  commodityType CommodityType
-  name          String        // e.g., "Turmeric Finger", "Turmeric Powder Grade A"
-  quantity      Decimal       @db.Decimal(15, 3) // In KG
-  unit          String        @default("KG")
-  avgCostPerKg  Decimal       @default(0) @db.Decimal(15, 2)
-  location      String?       // e.g., "Godown 1", "Processing Unit"
-  isDeleted     Boolean       @default(false)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+// STOCK sheet inputs: one row per commodity, one unit per commodity.
+model Commodity {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  unit        String   @default("Quintal")
+  openingQty  Decimal  @default(0) @db.Decimal(15, 3)
+  openingRate Decimal  @default(0) @db.Decimal(15, 2)
+  otherLoss   Decimal  @default(0) @db.Decimal(15, 3)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  // Owner (optional during migration, will be required after data migration)
-  userId String?
-  user   User?   @relation(fields: [userId], references: [id])
+  entries       Entry[]
+  batchesInput  Batch[] @relation("BatchInput")
+  batchesOutput Batch[] @relation("BatchOutput")
 
-  // Stock transactions (replaces movements)
-  transactions Transaction[]
-
-  // Legacy: old movements (for migration, will be removed later)
-  movements StockMovement[]
-
-  @@unique([commodityType, name, location])
-  @@index([commodityType])
-  @@index([userId])
-  @@index([isDeleted])
+  @@map("book_commodities")
 }
 
-// ============================================
-// STOCK MOVEMENTS - Track purchases, sales, processing
-// ============================================
-model StockMovement {
-  id            String            @id @default(cuid())
-  type          StockMovementType
-  quantity      Decimal           @db.Decimal(15, 3) // In KG
-  pricePerKg    Decimal           @db.Decimal(15, 2)
-  totalAmount   Decimal           @db.Decimal(15, 2)
-  date          DateTime          @default(now())
-  description   String?
-  vehicleNumber String?           // For tracking shipments
-  bagsCount     Int?              // Number of bags
-  isDeleted     Boolean           @default(false)
-
-  // Owner (optional during migration, will be required after data migration)
-  userId String?
-  user   User?   @relation(fields: [userId], references: [id])
-
-  // References
-  stockId String
-  stock   Stock  @relation(fields: [stockId], references: [id])
-
-  partyId String?
-  party   Party?  @relation(fields: [partyId], references: [id])
-
-  // Linked transaction (payment)
-  transaction Transaction?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+// DAYBOOK sheet: one line per transaction, FROM account -> TO account.
+model Entry {
+  id          String     @id @default(cuid())
+  voucherNo   Int        @unique @default(autoincrement())
+  date        DateTime   @db.Date
+  typeId      String
+  type        TxnType    @relation(fields: [typeId], references: [id])
+  fromId      String
+  from        Account    @relation("EntryFrom", fields: [fromId], references: [id])
+  toId        String
+  to          Account    @relation("EntryTo", fields: [toId], references: [id])
+  amount      Decimal    @db.Decimal(15, 2)
+  // GST % as typed (5 = 5%). Null = no GST.
+  gstRate     Decimal?   @db.Decimal(7, 3)
+  // Typed-over GST amount; null = Amount x GST %.
+  gstOverride Decimal?   @db.Decimal(15, 2)
+  billNo      String?
+  partyId     String?
+  party       Account?   @relation("EntryParty", fields: [partyId], references: [id])
+  commodityId String?
+  commodity   Commodity? @relation(fields: [commodityId], references: [id])
+  qty         Decimal?   @db.Decimal(15, 3)
+  narration   String?
+  createdById String?
+  updatedById String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
 
   @@index([date])
-  @@index([stockId])
-  @@index([partyId])
-  @@index([type])
-  @@index([userId])
-  @@index([isDeleted])
+  @@index([fromId])
+  @@index([toId])
+  @@map("book_entries")
 }
 
-// ============================================
-// CATEGORIES - For transaction categorization
-// ============================================
-model Category {
-  id        String   @id @default(cuid())
-  name      String
-  icon      String?
-  color     String?
-  isDefault Boolean  @default(false)
-  isDeleted Boolean  @default(false)
-  createdAt DateTime @default(now())
+// PROCESSING sheet: one row per milling batch.
+model Batch {
+  id                String     @id @default(cuid())
+  batchNo           String     @unique
+  date              DateTime?  @db.Date
+  millId            String?
+  mill              Account?   @relation(fields: [millId], references: [id])
+  inputCommodityId  String
+  inputCommodity    Commodity  @relation("BatchInput", fields: [inputCommodityId], references: [id])
+  inputQty          Decimal    @db.Decimal(15, 3)
+  outputCommodityId String?
+  outputCommodity   Commodity? @relation("BatchOutput", fields: [outputCommodityId], references: [id])
+  // Null while the goods are still at the mill.
+  outputQty         Decimal?   @db.Decimal(15, 3)
+  notes             String?
+  sortOrder         Int        @default(0)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
 
-  // Owner (null = system default category available to all)
-  userId String?
-  user   User?   @relation(fields: [userId], references: [id])
+  @@map("book_batches")
+}
 
-  @@index([userId])
-  @@index([isDeleted])
-  @@index([name])
+// Small key/value settings, e.g. which account is the GST account.
+model Setting {
+  key   String @id
+  value String
+
+  @@map("book_settings")
+}
+
+// Every change to the books, so mistakes can be traced instead of silently erased.
+model AuditLog {
+  id       String   @id @default(cuid())
+  at       DateTime @default(now())
+  userId   String?
+  userName String?
+  action   String // create | update | delete
+  entity   String // entry | account | batch | commodity | txnType
+  entityId String
+  summary  String
+  before   Json?
+  after    Json?
+
+  @@index([at])
+  @@index([entity, entityId])
+  @@map("book_audit_log")
 }
