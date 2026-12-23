@@ -103,7 +103,7 @@ export default async function LedgerPage({
                   running: fmtDrCr(L.opening),
                 },
               },
-              ...L.rows.map((r) => ({
+              ...L.rows.map((r, i) => ({
                 key: r.entry.id,
                 cells: {
                   date: fmtDate(r.entry.date),
@@ -121,10 +121,16 @@ export default async function LedgerPage({
                     : "",
                   dr: { t: fmtMoney(r.dr, { blankZero: true }), v: r.dr || null },
                   cr: { t: fmtMoney(r.cr, { blankZero: true }), v: r.cr || null },
-                  running: { t: fmtDrCr(r.running), v: r.running },
+                  running: {
+                    t: fmtDrCr(r.running),
+                    v: r.running,
+                    f: `Balance above ${fmtDrCr(i ? L.rows[i - 1].running : L.opening)} + Debit ${fmtMoney(r.dr)} − Credit ${fmtMoney(r.cr)} = ${fmtDrCr(r.running)}`,
+                  },
                   commodity: r.entry.commodityId ? ix.commodity.get(r.entry.commodityId)?.name ?? "" : "",
                   qty: { t: fmtQty(r.entry.qty), v: r.entry.qty },
-                  rate: r.entry.qty ? fmtMoney(r.entry.amount / r.entry.qty) : "",
+                  rate: r.entry.qty
+                    ? { t: fmtMoney(r.entry.amount / r.entry.qty), f: `Amount ${fmtMoney(r.entry.amount)} ÷ Qty ${fmtQty(r.entry.qty)} = ${fmtMoney(r.entry.amount / r.entry.qty)}` }
+                    : "",
                   bill: r.entry.billNo ?? "",
                   narration: r.entry.narration ?? "",
                 },
@@ -133,7 +139,15 @@ export default async function LedgerPage({
                 key: "closing",
                 pin: "bottom",
                 cls: "section",
-                cells: { date: { t: "Closing balance", span: 4 }, dr: fmtMoney(totalDr), cr: fmtMoney(totalCr), running: fmtDrCr(L.closing) },
+                cells: {
+                  date: { t: "Closing balance", span: 4 },
+                  dr: { t: fmtMoney(totalDr), f: `Total of the Debit column = ${fmtMoney(totalDr)}` },
+                  cr: { t: fmtMoney(totalCr), f: `Total of the Credit column = ${fmtMoney(totalCr)}` },
+                  running: {
+                    t: fmtDrCr(L.closing),
+                    f: `Opening ${fmtDrCr(L.opening)} + Debits ${fmtMoney(totalDr)} − Credits ${fmtMoney(totalCr)} = ${fmtDrCr(L.closing)}`,
+                  },
+                },
               },
             ]}
           />

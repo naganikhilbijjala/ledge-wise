@@ -68,11 +68,15 @@ export default async function PayoffPage() {
                 </tr>
               ))}
               <tr className="border-t border-gray-200">
-                <td className="py-1 font-medium">Must pay just to stand still</td>
+                <td className="py-1 font-medium" title="= every loan's interest for a month (owed × rate ÷ 12) + every EMI">
+                  Must pay just to stand still
+                </td>
                 <td className="text-right font-medium tabular-nums">{fmtMoney(plan.minimum, { decimals: 0 })}</td>
               </tr>
               <tr className={cn("border-t-2", plan.surplus < 0 ? "border-red-300 text-red-700" : "border-green-300 text-green-800")}>
-                <td className="py-1 font-semibold">{plan.surplus < 0 ? "SHORT every month" : "Left to pay back principal"}</td>
+                <td className="py-1 font-semibold" title="= Money for the debts − Must pay just to stand still">
+                  {plan.surplus < 0 ? "SHORT every month" : "Left to pay back principal"}
+                </td>
                 <td className="text-right text-base font-semibold tabular-nums">{fmtMoney(plan.surplus, { decimals: 0 })}</td>
               </tr>
             </tbody>
@@ -117,10 +121,19 @@ export default async function PayoffPage() {
             cls: i === 0 ? "bg-amber-50 font-medium" : undefined,
             cells: {
               amt: { t: fmtMoney(amt, { decimals: 0 }) + (i === 0 ? " (now)" : ""), v: amt },
-              left: { t: fmtMoney(res.surplus, { decimals: 0 }), v: res.surplus, cls: res.surplus < 0 ? "text-red-700" : undefined },
+              left: {
+                t: fmtMoney(res.surplus, { decimals: 0 }),
+                v: res.surplus,
+                cls: res.surplus < 0 ? "text-red-700" : undefined,
+                f: `Money per month ${fmtMoney(amt, { decimals: 0 })} − Must pay (interest + EMIs) ${fmtMoney(res.minimum, { decimals: 0 })} = ${fmtMoney(res.surplus, { decimals: 0 })}`,
+              },
               private: when(privateDone(res)),
               free: res.months === null ? "Never at this amount" : when(res.months),
-              interest: { t: res.months === null ? "-" : fmtMoney(res.totalInterest, { decimals: 0 }), v: res.totalInterest },
+              interest: {
+                t: res.months === null ? "-" : fmtMoney(res.totalInterest, { decimals: 0 }),
+                v: res.totalInterest,
+                f: res.months === null ? undefined : `Interest added month by month (owed × rate ÷ 12) until every loan is cleared = ${fmtMoney(res.totalInterest, { decimals: 0 })}`,
+              },
             },
           }))}
         />
@@ -149,9 +162,21 @@ export default async function PayoffPage() {
               kind: d.kind + (d.emi ? ` (EMI ${fmtMoney(d.emi, { decimals: 0 })})` : ""),
               rate: { t: fmtPct(d.rate, 2), v: d.rate },
               bal: { t: fmtMoney(d.balance, { decimals: 0 }), v: d.balance },
-              mi: { t: fmtMoney((d.balance * d.rate) / 12, { decimals: 0 }), v: (d.balance * d.rate) / 12 },
-              yi: { t: fmtMoney(d.balance * d.rate, { decimals: 0 }), v: d.balance * d.rate },
-              when: { t: when(clearedIn.get(d.id) ?? null), v: clearedIn.get(d.id) ?? 99999 },
+              mi: {
+                t: fmtMoney((d.balance * d.rate) / 12, { decimals: 0 }),
+                v: (d.balance * d.rate) / 12,
+                f: `Still owed ${fmtMoney(d.balance, { decimals: 0 })} × ${fmtPct(d.rate, 2)} ÷ 12 = ${fmtMoney((d.balance * d.rate) / 12, { decimals: 0 })}`,
+              },
+              yi: {
+                t: fmtMoney(d.balance * d.rate, { decimals: 0 }),
+                v: d.balance * d.rate,
+                f: `Still owed ${fmtMoney(d.balance, { decimals: 0 })} × ${fmtPct(d.rate, 2)} = ${fmtMoney(d.balance * d.rate, { decimals: 0 })}`,
+              },
+              when: {
+                t: when(clearedIn.get(d.id) ?? null),
+                v: clearedIn.get(d.id) ?? 99999,
+                f: `Month by month: interest and EMIs first, then all money left goes to the loans above this one, then to this one`,
+              },
             },
           }))}
         />
@@ -178,7 +203,11 @@ export default async function PayoffPage() {
                   to: fmtMonth(monthAfter(today, Math.min(y.year * 12, plan.months ?? y.year * 12))),
                   interest: { t: fmtMoney(y.interest, { decimals: 0 }), v: y.interest },
                   principal: { t: fmtMoney(y.principal, { decimals: 0 }), v: y.principal },
-                  owed: { t: fmtMoney(y.owedEnd, { decimals: 0 }), v: y.owedEnd },
+                  owed: {
+                    t: fmtMoney(y.owedEnd, { decimals: 0 }),
+                    v: y.owedEnd,
+                    f: `Owed at the start of the year + interest ${fmtMoney(y.interest, { decimals: 0 })} − paid ${fmtMoney(y.interest + y.principal, { decimals: 0 })} = ${fmtMoney(y.owedEnd, { decimals: 0 })}`,
+                  },
                 },
               }))}
             />

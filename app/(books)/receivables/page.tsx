@@ -43,12 +43,12 @@ export default async function ReceivablesPage({
       </PageHeader>
       <div className="grid gap-3 px-4 pb-3 sm:grid-cols-4">
         {[
-          ["Total to receive", sum(open), ""],
-          ["Overdue", sum(overdue), "text-red-700"],
-          ["Not yet due", sum(open) - sum(overdue), ""],
-          ["Open bills", open.length, ""],
-        ].map(([l, v, c]) => (
-          <div key={l as string} className="card px-4 py-3">
+          ["Total to receive", sum(open), "", "Total Balance Due of every unpaid bill"],
+          ["Overdue", sum(overdue), "text-red-700", "Balance Due of the bills past their Due Date"],
+          ["Not yet due", sum(open) - sum(overdue), "", "Total to receive − Overdue"],
+          ["Open bills", open.length, "", "Number of bills with something still due"],
+        ].map(([l, v, c, f]) => (
+          <div key={l as string} className="card px-4 py-3" title={`= ${f}`}>
             <div className="text-xs uppercase tracking-wide text-gray-500">{l}</div>
             <div className={cn("text-xl font-semibold tabular-nums", c as string)}>{typeof v === "number" && l !== "Open bills" ? fmtMoney(v, { decimals: 0 }) : v}</div>
           </div>
@@ -122,11 +122,33 @@ export default async function ReceivablesPage({
                 },
                 commodity: b.entry?.commodityId ? ix.commodity.get(b.entry.commodityId)?.name ?? "" : "",
                 qty: { t: fmtQty(b.entry?.qty), v: b.entry?.qty ?? null },
-                amount: { t: fmtMoney(b.amount), v: b.amount },
-                received: { t: fmtMoney(b.received, { blankZero: true }), v: b.received || null },
-                balance: { t: fmtMoney(b.balance, { blankZero: true }), v: b.balance || null },
-                due: fmtDate(b.dueDate),
-                overdue: { t: b.daysOverdue ? String(b.daysOverdue) : "", v: b.daysOverdue || null },
+                amount: {
+                  t: fmtMoney(b.amount),
+                  v: b.amount,
+                  f: b.isOpening ? `${b.customer.name}'s opening balance (owed before the books started)` : `Amount on the Daybook line + GST on the sale = ${fmtMoney(b.amount)}`,
+                },
+                received: {
+                  t: fmtMoney(b.received, { blankZero: true }),
+                  v: b.received || null,
+                  f: `The part of this bill cleared by ${b.customer.name}'s payments (payments clear the oldest bill first) = ${fmtMoney(b.received)}`,
+                },
+                balance: {
+                  t: fmtMoney(b.balance, { blankZero: true }),
+                  v: b.balance || null,
+                  f: `Bill Amount ${fmtMoney(b.amount)} − Received ${fmtMoney(b.received)} = ${fmtMoney(b.balance)}`,
+                },
+                due: {
+                  t: fmtDate(b.dueDate),
+                  f:
+                    b.entry && b.customer.creditDays
+                      ? `Bill Date ${fmtDate(b.date)} + Credit Days ${b.customer.creditDays} = ${fmtDate(b.dueDate)}`
+                      : `No Credit Days for ${b.customer.name} in Masters, so due on the bill date`,
+                },
+                overdue: {
+                  t: b.daysOverdue ? String(b.daysOverdue) : "",
+                  v: b.daysOverdue || null,
+                  f: b.daysOverdue ? `Today ${fmtDate(today)} − Due Date ${fmtDate(b.dueDate)} = ${b.daysOverdue} days` : undefined,
+                },
                 status: {
                   t: b.status,
                   n: (
@@ -142,8 +164,12 @@ export default async function ReceivablesPage({
                     </span>
                   ),
                 },
-                age: b.bucket,
-                collect: { t: b.daysToCollect == null ? "" : String(b.daysToCollect), v: b.daysToCollect ?? null },
+                age: { t: b.bucket, f: b.balance > 0 ? `Grouped by Days Overdue (${b.daysOverdue})` : undefined },
+                collect: {
+                  t: b.daysToCollect == null ? "" : String(b.daysToCollect),
+                  v: b.daysToCollect ?? null,
+                  f: b.daysToCollect == null ? undefined : `Days from the Bill Date to the payment that cleared it = ${b.daysToCollect}`,
+                },
               },
             };
           })}

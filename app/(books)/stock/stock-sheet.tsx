@@ -5,7 +5,7 @@ import { DataGrid, type GridColumn, type Option } from "@/components/grid/data-g
 import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { UNITS } from "@/lib/books/constants";
-import { fmtMoney, fmtPct, fmtQty, parseUserNumber } from "@/lib/books/format";
+import { fm, fm2, fmtMoney, fmtPct, fmtQty, fq, parseUserNumber } from "@/lib/books/format";
 import { deleteCommodity, saveCommodity } from "@/lib/books/actions";
 
 type Calc = {
@@ -52,15 +52,25 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
       const n = parseUserNumber(s);
       return Number.isNaN(n) ? `${label} must be a number` : set(r, n);
     };
-    const ro = (key: string, header: string, width: number, f: (c: Calc) => string, extra: Partial<GridColumn<StockGridRow>> = {}): GridColumn<StockGridRow> => ({
+    const ro = (
+      key: string,
+      header: string,
+      width: number,
+      f: (c: Calc) => string,
+      fx: (c: Calc, r: StockGridRow) => string,
+      extra: Partial<GridColumn<StockGridRow>> = {},
+    ): GridColumn<StockGridRow> => ({
       key,
       header,
       width,
       kind: "readonly",
       align: "right",
       text: (r) => (r.calc ? f(r.calc) : ""),
+      formula: (r) => (r.calc ? fx(r.calc, r) : null),
       ...extra,
     });
+    const producedCost = (c: Calc) => (c.avgProductionCost ?? 0) * c.produced;
+    const units = (c: Calc, r: StockGridRow) => (r.openingQty ?? 0) + c.bought + c.produced;
     const money = (n: number | null) => fmtMoney(n, { blankZero: true });
     return [
       { key: "name", header: "Commodity", width: 150, kind: "text", sticky: true, text: (r) => r.name, parse: (r, s) => (s.trim() ? { ...r, name: s.trim() } : "Name cannot be blank") },
@@ -86,16 +96,34 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
         editText: (r) => (r.openingRate ? String(r.openingRate) : ""),
         parse: num((r, n) => ({ ...r, openingRate: n }), "Opening rate"),
       },
-      ro("ov", "Opening Value", 108, (c) => fmtMoney(c.openingValue, { blankZero: true, decimals: 0 })),
-      ro("b", "Bought", 72, (c) => fmtQty(c.bought)),
-      ro("pv", "Purchase Value", 112, (c) => fmtMoney(c.purchaseValue, { blankZero: true, decimals: 0 })),
-      ro("apr", "Avg Purchase Rate", 124, (c) => money(c.avgPurchaseRate)),
-      ro("p", "Produced", 74, (c) => fmtQty(c.produced)),
-      ro("apc", "Avg Production Cost", 136, (c) => money(c.avgProductionCost)),
-      ro("s", "Sold", 70, (c) => fmtQty(c.sold)),
-      ro("sv", "Sale Value", 100, (c) => fmtMoney(c.saleValue, { blankZero: true, decimals: 0 })),
-      ro("asr", "Avg Sale Rate", 100, (c) => money(c.avgSaleRate)),
-      ro("u", "Used in Processing", 128, (c) => fmtQty(c.usedInProcessing)),
+      ro("ov", "Opening Value", 108, (c) => fmtMoney(c.openingValue, { blankZero: true, decimals: 0 }), (c, r) =>
+        `Opening Qty ${fq(r.openingQty)} × Opening Cost Rate ${fm2(r.openingRate)} = ${fm(c.openingValue)}`,
+      ),
+      ro("b", "Bought", 72, (c) => fmtQty(c.bought), (c, r) =>
+        `Total Quantity on Daybook lines TO a Purchase account with commodity ${r.name} = ${fq(c.bought)}`,
+      ),
+      ro("pv", "Purchase Value", 112, (c) => fmtMoney(c.purchaseValue, { blankZero: true, decimals: 0 }), (c, r) =>
+        `Total Amount of Daybook lines TO a Purchase account with commodity ${r.name} = ${fm(c.purchaseValue)}`,
+      ),
+      ro("apr", "Avg Purchase Rate", 124, (c) => money(c.avgPurchaseRate), (c) =>
+        c.bought ? `Purchase Value ${fm(c.purchaseValue)} ÷ Bought ${fq(c.bought)} = ${fm2(c.avgPurchaseRate)}` : "Nothing bought yet",
+      ),
+      ro("p", "Produced", 74, (c) => fmtQty(c.produced), (c, r) => `Total Output Qty of Processing batches that make ${r.name} = ${fq(c.produced)}`),
+      ro("apc", "Avg Production Cost", 136, (c) => money(c.avgProductionCost), (c) =>
+        c.produced
+          ? `Total batch cost ${fm(producedCost(c))} (input + milling) ÷ Produced ${fq(c.produced)} = ${fm2(c.avgProductionCost)}`
+          : "Nothing produced yet",
+      ),
+      ro("s", "Sold", 70, (c) => fmtQty(c.sold), (c, r) => `Total Quantity on Daybook lines FROM an Income account with commodity ${r.name} = ${fq(c.sold)}`),
+      ro("sv", "Sale Value", 100, (c) => fmtMoney(c.saleValue, { blankZero: true, decimals: 0 }), (c, r) =>
+        `Total Amount of Daybook lines FROM an Income account with commodity ${r.name} = ${fm(c.saleValue)}`,
+      ),
+      ro("asr", "Avg Sale Rate", 100, (c) => money(c.avgSaleRate), (c) =>
+        c.sold ? `Sale Value ${fm(c.saleValue)} ÷ Sold ${fq(c.sold)} = ${fm2(c.avgSaleRate)}` : "Nothing sold yet",
+      ),
+      ro("u", "Used in Processing", 128, (c) => fmtQty(c.usedInProcessing), (c, r) =>
+        `Total Input Qty of Processing batches that use ${r.name} = ${fq(c.usedInProcessing)}`,
+      ),
       {
         key: "ol",
         header: "Other Loss",
@@ -107,13 +135,26 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
         editText: (r) => (r.otherLoss ? String(r.otherLoss) : ""),
         parse: num((r, n) => ({ ...r, otherLoss: n }), "Other loss"),
       },
-      ro("c", "CLOSING STOCK", 116, (c) => (Math.abs(c.closing) < 0.0005 ? "0" : fmtQty(c.closing)), {
+      ro("c", "CLOSING STOCK", 116, (c) => (Math.abs(c.closing) < 0.0005 ? "0" : fmtQty(c.closing)), (c, r) =>
+        `Opening ${fq(r.openingQty)} + Bought ${fq(c.bought)} + Produced ${fq(c.produced)} − Sold ${fq(c.sold)} − Used in Processing ${fq(c.usedInProcessing)} − Other Loss ${fq(r.otherLoss)} = ${fq(c.closing)}`,
+      {
         cellClass: (r) => (r.calc && r.calc.closing < -0.0005 ? "font-bold text-red-700 bg-red-50" : "font-semibold"),
       }),
-      ro("vr", "Valuation Rate", 104, (c) => money(c.valuationRate)),
-      ro("v", "STOCK VALUE", 110, (c) => fmtMoney(c.value, { blankZero: true, decimals: 0 }), { cellClass: () => "font-semibold" }),
-      ro("m", "Margin / unit", 90, (c) => money(c.marginPerUnit)),
-      ro("mp", "Margin %", 70, (c) => fmtPct(c.marginPct)),
+      ro("vr", "Valuation Rate", 104, (c) => money(c.valuationRate), (c, r) =>
+        units(c, r)
+          ? `(Opening Value ${fm(c.openingValue)} + Purchase Value ${fm(c.purchaseValue)} + Production cost ${fm(producedCost(c))}) ÷ (Opening ${fq(r.openingQty)} + Bought ${fq(c.bought)} + Produced ${fq(c.produced)}) = ${fm2(c.valuationRate)}`
+          : "No stock has come in yet",
+      ),
+      ro("v", "STOCK VALUE", 110, (c) => fmtMoney(c.value, { blankZero: true, decimals: 0 }), (c) =>
+        `Closing Stock ${fq(c.closing)} × Valuation Rate ${fm2(c.valuationRate)} = ${fm(c.value)}`,
+        { cellClass: () => "font-semibold" },
+      ),
+      ro("m", "Margin / unit", 90, (c) => money(c.marginPerUnit), (c) =>
+        c.avgSaleRate === null ? "Nothing sold yet" : `Avg Sale Rate ${fm2(c.avgSaleRate)} − Valuation Rate ${fm2(c.valuationRate)} = ${fm2(c.marginPerUnit)}`,
+      ),
+      ro("mp", "Margin %", 70, (c) => fmtPct(c.marginPct), (c) =>
+        c.avgSaleRate ? `Margin / unit ${fm2(c.marginPerUnit)} ÷ Avg Sale Rate ${fm2(c.avgSaleRate)} = ${fmtPct(c.marginPct)}` : "Nothing sold yet",
+      ),
     ];
   }, []);
 

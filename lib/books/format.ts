@@ -46,3 +46,11 @@ export function parseUserNumber(input: string): number | null {
   const n = Number(s);
   return Number.isFinite(n) ? n : NaN;
 }
+
+// ---- for formula-bar text ("Opening 158.73 + Bought 411.2 = 569.93"): zero shows as 0, never blank
+/** quantity */
+export const fq = (n: number | null | undefined) => (n ? qtyFmt.format(n) : "0");
+/** whole rupees */
+export const fm = (n: number | null | undefined) => money0.format(round2(n ?? 0));
+/** rupees with paise */
+export const fm2 = (n: number | null | undefined) => money.format(round2(n ?? 0));

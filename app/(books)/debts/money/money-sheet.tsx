@@ -6,7 +6,7 @@ import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { TXN_TYPES } from "@/lib/books/debts";
 import { fmtDate, fmtMonth, parseUserDate, todayIST } from "@/lib/books/dates";
-import { fmtMoney, parseUserNumber } from "@/lib/books/format";
+import { fm, fmtMoney, parseUserNumber } from "@/lib/books/format";
 import { deleteDebtTxn, saveDebtTxn } from "@/lib/books/actions";
 import { cn } from "@/lib/utils";
 
@@ -223,6 +223,16 @@ export function MoneySheet({
         kind: "readonly",
         align: "right",
         text: (r) => (r.id && balances[r.id] !== undefined ? fmtMoney(balances[r.id], { decimals: 0 }) : ""),
+        formula: (r) => {
+          if (!r.id || balances[r.id] === undefined) return null;
+          const amt = r.amount ?? 0;
+          const before = balances[r.id] - (r.type === "Sent" ? amt : r.fromFund ? -amt : 0);
+          return r.type === "Sent"
+            ? `In hand before ${fm(before)} + Sent ${fm(amt)} = ${fm(balances[r.id])}`
+            : r.fromFund
+              ? `In hand before ${fm(before)} − Paid out ${fm(amt)} = ${fm(balances[r.id])}`
+              : `In hand before ${fm(before)} (paid with other money, so no change) = ${fm(balances[r.id])}`;
+        },
         cellClass: (r) => cn("font-medium", r.id && (balances[r.id] ?? 0) < 0 && "text-red-700"),
       },
     ],

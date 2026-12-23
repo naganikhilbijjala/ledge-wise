@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { UndoButtons } from "@/components/undo-bar";
+import type { UndoState } from "@/lib/books/undo";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { useEffect, useState } from "react";
@@ -42,7 +44,7 @@ const NAV = [
   { href: "/help", label: "Help", icon: HelpCircle },
 ];
 
-export function Shell({ user, children }: { user: { name: string }; children: React.ReactNode }) {
+export function Shell({ user, undo, children }: { user: { name: string }; undo: UndoState; children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -96,6 +98,9 @@ export function Shell({ user, children }: { user: { name: string }; children: Re
             );
           })}
         </nav>
+        <div className="px-2 pb-1">
+          <UndoButtons state={undo} collapsed={collapsed} />
+        </div>
         <div className="border-t border-gray-200 p-2">
           <div className={cn("truncate px-2.5 pb-1 text-xs text-gray-500", collapsed && "md:hidden")}>{user.name}</div>
           <button

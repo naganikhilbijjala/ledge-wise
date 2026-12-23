@@ -151,24 +151,35 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
                   months.map((m) => {
                     const p = by.get(m);
                     if (!p) return [m, { t: "" }];
+                    const per = { Monthly: 12, Quarterly: 4, "Half yearly": 2, Yearly: 1 }[r.debt.frequency] ?? 12;
+                    const how =
+                      r.debt.frequency === "EMI"
+                        ? `The EMI ${fmtMoney(r.debt.emi ?? 0, { decimals: 0 })}`
+                        : `Still owed at the start of ${fmtMonth(m)} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} ÷ ${per} (${r.debt.frequency.toLowerCase()}) = ${fmtMoney(p.due, { decimals: 0 })}`;
+                    const bankNote = ["Overdraft", "Bank loan"].includes(r.debt.kind) ? " - an estimate: the bank debits its own figure" : "";
                     return [
                       m,
                       {
                         t: fmtMoney(p.due, { decimals: 0 }),
                         v: p.due,
+                        f: `${how}${bankNote}. ${WORD[p.status]}${p.paid ? `: paid ${fmtMoney(p.paid, { decimals: 0 })}` : ""}`,
                         cls: cn("whitespace-nowrap", CELL[p.status]),
-                        n: (
-                          <span title={`${WORD[p.status]}${p.paid ? ` - paid ${fmtMoney(p.paid, { decimals: 0 })}` : ""}${p.day ? ` - due on day ${p.day}` : ""}`}>
-                            {fmtMoney(p.due, { decimals: 0 })}
-                          </span>
-                        ),
                       },
                     ];
                   }),
                 ),
-                year: { t: fmtMoney(yearDue, { blankZero: true, decimals: 0 }), v: yearDue || null },
-                paid: { t: fmtMoney(yearPaid, { blankZero: true, decimals: 0 }), v: yearPaid || null },
-                extra: { t: fmtMoney(r.extra, { blankZero: true, decimals: 0 }), v: r.extra || null, cls: "text-gray-500" },
+                year: { t: fmtMoney(yearDue, { blankZero: true, decimals: 0 }), v: yearDue || null, f: `Total of the dues in FY ${fy} = ${fmtMoney(yearDue, { decimals: 0 })}` },
+                paid: {
+                  t: fmtMoney(yearPaid, { blankZero: true, decimals: 0 }),
+                  v: yearPaid || null,
+                  f: `Interest lines for ${r.debt.name} in the money log, matched to these dues (oldest first) = ${fmtMoney(yearPaid, { decimals: 0 })}`,
+                },
+                extra: {
+                  t: fmtMoney(r.extra, { blankZero: true, decimals: 0 }),
+                  v: r.extra || null,
+                  cls: "text-gray-500",
+                  f: r.extra ? `Interest paid for ${r.debt.name} beyond every due worked out (paid ahead or for years before the log) = ${fmtMoney(r.extra, { decimals: 0 })}` : undefined,
+                },
               },
             };
           })}

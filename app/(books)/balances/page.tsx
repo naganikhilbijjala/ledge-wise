@@ -55,7 +55,9 @@ export default async function BalancesPage({
           <label className="text-gray-500">As on</label>
           <input type="date" name="asof" defaultValue={asof} className="field" />
           <span className={cn("ml-auto rounded px-2 py-1", diff === 0 ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700")}>
-            Book check: Dr {fmtMoney(totalDr, { decimals: 0 })} = Cr {fmtMoney(totalCr, { decimals: 0 })} →{" "}
+            <span title="Total of every Dr balance must equal the total of every Cr balance - each Daybook line adds the same amount to both sides">
+              Book check: Dr {fmtMoney(totalDr, { decimals: 0 })} = Cr {fmtMoney(totalCr, { decimals: 0 })} →
+            </span>{" "}
             {diff === 0 ? "OK - books balance" : `PROBLEM - off by ${fmtMoney(diff)}`}
           </span>
         </AutoForm>
@@ -88,12 +90,21 @@ export default async function BalancesPage({
               },
               group: { t: r.account.group, v: GROUPS.indexOf(r.account.group as never) * 10000 + r.account.sortOrder },
               opening: { t: r.opening ? fmtDrCr(r.opening) : "", v: r.opening || null },
-              dr: { t: fmtMoney(r.dr, { blankZero: true }), v: r.dr || null },
-              cr: { t: fmtMoney(r.cr, { blankZero: true }), v: r.cr || null },
-              balance: { t: fmtDrCr(r.balance), v: round2(r.balance), cls: cn("font-medium", r.balance < 0 && "text-red-700") },
+              dr: { t: fmtMoney(r.dr, { blankZero: true }), v: r.dr || null, f: `Total of Daybook lines TO ${r.account.name} (incl. GST it carries) = ${fmtMoney(r.dr)}` },
+              cr: { t: fmtMoney(r.cr, { blankZero: true }), v: r.cr || null, f: `Total of Daybook lines FROM ${r.account.name} (incl. GST it carries) = ${fmtMoney(r.cr)}` },
+              balance: {
+                t: fmtDrCr(r.balance),
+                v: round2(r.balance),
+                cls: cn("font-medium", r.balance < 0 && "text-red-700"),
+                f: `Opening ${fmtDrCr(r.opening)} + Total Debit ${fmtMoney(r.dr)} − Total Credit ${fmtMoney(r.cr)} = ${fmtDrCr(r.balance)}`,
+              },
               meaning: balanceMeaning(r.account.group, r.balance, r.account.id === ix.books.gstAccountId),
               rate: { t: r.account.interestRate ? fmtPct(r.account.interestRate, 2) : "", v: r.account.interestRate || null },
-              interest: { t: fmtMoney(r.yearlyInterest, { blankZero: true, decimals: 0 }), v: r.yearlyInterest || null },
+              interest: {
+                t: fmtMoney(r.yearlyInterest, { blankZero: true, decimals: 0 }),
+                v: r.yearlyInterest || null,
+                f: r.yearlyInterest ? `Balance owed ${fmtMoney(-r.balance, { decimals: 0 })} × Interest ${fmtPct(r.account.interestRate, 2)} = ${fmtMoney(r.yearlyInterest, { decimals: 0 })}` : undefined,
+              },
             },
           }))}
         />

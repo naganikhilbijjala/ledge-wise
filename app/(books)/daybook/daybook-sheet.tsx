@@ -8,7 +8,7 @@ import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { checkEntry, gstOf, type BookType } from "@/lib/books/engine";
 import { addDays, fmtDate, fmtMonth, parseUserDate } from "@/lib/books/dates";
-import { fmtMoney, fmtQty, parseUserNumber } from "@/lib/books/format";
+import { fm2, fmtMoney, fmtQty, fq, parseUserNumber } from "@/lib/books/format";
 import { deleteEntry, saveEntry } from "@/lib/books/actions";
 import { cn } from "@/lib/utils";
 import { applyType, fromChoices, partyChoices, setFrom, setTo, toChoices, type Acc } from "./entry-logic";
@@ -201,6 +201,12 @@ export function DaybookSheet(p: Props) {
         text: (r) => fmtMoney(gst(r), { blankZero: true }),
         editText: (r) => (r.gstOverride === null ? "" : String(r.gstOverride)),
         parse: numParse((r, n) => ({ ...r, gstOverride: n }), "GST"),
+        formula: (r) =>
+          r.gstOverride !== null
+            ? null
+            : r.gstRate && r.amount
+              ? `Amount ${fm2(r.amount)} × GST ${r.gstRate < 1 ? r.gstRate * 100 : r.gstRate}% = ${fm2(gst(r))}  (type over it to use the invoice figure)`
+              : null,
         cellClass: (r) => (r.gstOverride === null ? "text-gray-500" : "font-medium text-amber-800"),
       },
       {
@@ -210,6 +216,7 @@ export function DaybookSheet(p: Props) {
         kind: "readonly",
         align: "right",
         text: (r) => (gst(r) ? fmtMoney((r.amount ?? 0) + gst(r)) : ""),
+        formula: (r) => (gst(r) ? `Amount ${fm2(r.amount)} + GST ${fm2(gst(r))} = ${fm2((r.amount ?? 0) + gst(r))}` : null),
       },
       {
         key: "bill",
@@ -257,6 +264,7 @@ export function DaybookSheet(p: Props) {
         width: 60,
         kind: "readonly",
         text: (r) => (r.commodityId && r.qty ? com.get(r.commodityId)?.unit ?? "" : ""),
+        formula: (r) => (r.commodityId && r.qty ? `The unit of ${com.get(r.commodityId)?.name ?? "the commodity"} (set on the Stock page)` : null),
       },
       {
         key: "rate",
@@ -265,6 +273,7 @@ export function DaybookSheet(p: Props) {
         kind: "readonly",
         align: "right",
         text: (r) => (r.qty && r.amount ? fmtMoney(r.amount / r.qty) : ""),
+        formula: (r) => (r.qty && r.amount ? `Amount ${fm2(r.amount)} ÷ Quantity ${fq(r.qty)} = ${fm2(r.amount / r.qty)}` : null),
       },
       {
         key: "narration",
@@ -284,6 +293,14 @@ export function DaybookSheet(p: Props) {
           const c = acc.get(r.toId ?? "");
           return t?.needsBill && c?.group === "Customer" && c.creditDays && r.date ? fmtDate(addDays(r.date, c.creditDays)) : "";
         },
+        formula: (r) => {
+          const t = types.get(r.typeId ?? "");
+          const c = acc.get(r.toId ?? "");
+          if (!(t?.needsBill && c?.group === "Customer" && r.date)) return "Only for credit sales to a customer";
+          return c.creditDays
+            ? `Date ${fmtDate(r.date)} + ${c.name}'s Credit Days ${c.creditDays} = ${fmtDate(addDays(r.date, c.creditDays))}`
+            : `${c.name} has no Credit Days in Masters`;
+        },
       },
       {
         key: "check",
@@ -291,6 +308,13 @@ export function DaybookSheet(p: Props) {
         width: 230,
         kind: "readonly",
         text: check,
+        formula: (r) => {
+          const c = check(r);
+          if (!c) return null;
+          const t = types.get(r.typeId ?? "");
+          const rule = t ? `${t.name} allows FROM: ${t.fromGroups.join(", ") || "any"}; TO: ${t.toGroups.join(", ") || "any"}` : "";
+          return c === "OK" ? `OK - the accounts fit the rule. ${rule}` : `${c}. ${rule}`;
+        },
         cellClass: (r) => {
           const c = check(r);
           return c === "OK" ? "text-green-700" : c ? "font-medium text-red-700" : undefined;

@@ -1,7 +1,8 @@
 import { PageHeader } from "@/components/shell";
 import { AutoForm, PrintButton } from "@/components/filters";
 import { loadIndex } from "@/lib/books/load";
-import { computePnl, type PnlLine } from "@/lib/books/engine";
+import { FormulaZone } from "@/components/formula-zone";
+import { computePnl, computeStock, type PnlLine } from "@/lib/books/engine";
 import { financialYear, fmtMonth, fyRange, monthKey, monthRange, todayIST } from "@/lib/books/dates";
 import { fmtMoney, fmtPct, fmtQty } from "@/lib/books/format";
 import { cn } from "@/lib/utils";
@@ -16,31 +17,63 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
   const used = new Set(ix.entries.map((e) => monthKey(e.date)));
   const end = to < today ? to : today;
   const months = monthRange(from, end).filter((m) => used.has(m));
-  const p = computePnl(ix, months, today);
+  const stock = computeStock(ix);
+  const p = computePnl(ix, months, today, stock);
   const n = months.length;
   const sum = (v: number[]) => v.reduce((s, x) => s + x, 0);
   const money = (v: number) => fmtMoney(v, { decimals: 0, blankZero: true });
 
-  const Row = ({ label, values, total, strong, pct, indent }: { label: string; values: (number | null)[]; total?: number | null; strong?: boolean; pct?: boolean; indent?: boolean }) => (
+  const m0 = (v: number | null | undefined) => fmtMoney(v ?? 0, { decimals: 0 });
+  const label = (i: number) => (i < 0 ? `FY ${fy}` : fmtMonth(months[i]));
+  /** "A 1,000 + B 2,000 = 3,000" */
+  const listSum = (parts: { name: string; v: number }[], total: number) =>
+    parts.length ? `${parts.map((x) => `${x.name} ${m0(x.v)}`).join(" + ")} = ${m0(total)}` : "Nothing this month";
+  const at = (vals: number[], i: number) => (i < 0 ? sum(vals) : vals[i]);
+  type Fx = (i: number) => string | undefined;
+
+  const Row = ({ label: name, values, total, strong, pct, indent, f }: { label: string; values: (number | null)[]; total?: number | null; strong?: boolean; pct?: boolean; indent?: boolean; f?: Fx }) => (
     <tr className={cn(strong && "font-semibold [&>td]:bg-amber-50/60")}>
-      <td className={cn(indent && "pl-6")}>{label}</td>
+      <td className={cn(indent && "pl-6")}>{name}</td>
       {values.map((v, i) => (
-        <td key={i} className={cn("num", v !== null && v < 0 && !pct && "text-red-700")}>
+        <td key={i} className={cn("num cursor-default", v !== null && v < 0 && !pct && "text-red-700")} data-name={`${name} · ${label(i)}`} data-f={v === null ? undefined : f?.(i)}>
           {v === null ? "" : pct ? fmtPct(v) : money(v)}
         </td>
       ))}
-      <td className={cn("num", total !== null && total !== undefined && total < 0 && !pct && "text-red-700")}>
+      <td
+        className={cn("num cursor-default", total !== null && total !== undefined && total < 0 && !pct && "text-red-700")}
+        data-name={`${name} · total`}
+        data-f={total === null || total === undefined ? undefined : f?.(-1) ?? (pct ? undefined : `Total of the months = ${m0(total)}`)}
+      >
         {total === null || total === undefined ? "" : pct ? fmtPct(total) : money(total)}
       </td>
     </tr>
   );
-  const Lines = ({ lines }: { lines: PnlLine[] }) => (
+  const Lines = ({ lines, what }: { lines: PnlLine[]; what: string }) => (
     <>
       {lines.map((l) => (
-        <Row key={l.account.id} label={l.account.name} values={l.values} total={l.total} indent />
+        <Row
+          key={l.account.id}
+          label={l.account.name}
+          values={l.values}
+          total={l.total}
+          indent
+          f={(i) => `${what.replace("{a}", l.account.name)} in ${label(i)} = ${m0(at(l.values, i))}`}
+        />
       ))}
     </>
   );
+  const valRate = (id: string) => stock.byCommodity.get(id)?.valuationRate ?? 0;
+  const cogsFx: Fx = (i) => {
+    const parts = p.cogsQty
+      .map((r) => ({ r, q: at(r.values, i) }))
+      .filter((x) => x.q)
+      .map((x) => `${x.r.commodity.name} ${fmtQty(x.q)} × valuation rate ${fmtMoney(valRate(x.r.commodity.id))}`);
+    return parts.length ? `${parts.join(" + ")} = ${m0(-at(p.cogs, i))}  (quantity sold × the Stock page valuation rate)` : "Nothing sold this month";
+  };
+  const pctFx = (num: number[], numName: string): Fx => (i) => {
+    const r = at(p.totalRevenue, i);
+    return r ? `${numName} ${m0(at(num, i))} ÷ Total revenue ${m0(r)} = ${fmtPct(at(num, i) / r)}` : undefined;
+  };
   const Section = ({ label }: { label: string }) => (
     <tr className="section">
       <td colSpan={n + 2}>{label}</td>
@@ -79,6 +112,7 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
         </div>
       )}
       <div className="px-4">
+        <FormulaZone>
         <div className="overflow-auto rounded border border-gray-300 bg-white print-full">
           <table className="sheet w-full">
             <thead>
@@ -94,42 +128,99 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
             </thead>
             <tbody>
               <Section label="REVENUE" />
-              <Lines lines={p.revenue} />
-              <Row label="Total revenue" values={p.totalRevenue} total={tRev} strong />
-              <Row label="Cost of goods sold" values={p.cogs} total={sum(p.cogs)} indent />
-              <Row label="GROSS PROFIT" values={p.grossProfit} total={sum(p.grossProfit)} strong />
-              <Row label="Gross margin %" values={p.grossMargin} total={ratio(sum(p.grossProfit))} pct indent />
+              <Lines lines={p.revenue} what="Daybook lines FROM {a} (sales), less any lines TO it" />
+              <Row
+                label="Total revenue"
+                values={p.totalRevenue}
+                total={tRev}
+                strong
+                f={(i) => listSum(p.revenue.map((l) => ({ name: l.account.name, v: at(l.values, i) })).filter((x) => x.v), at(p.totalRevenue, i))}
+              />
+              <Row label="Cost of goods sold" values={p.cogs} total={sum(p.cogs)} indent f={cogsFx} />
+              <Row
+                label="GROSS PROFIT"
+                values={p.grossProfit}
+                total={sum(p.grossProfit)}
+                strong
+                f={(i) => `Total revenue ${m0(at(p.totalRevenue, i))} − Cost of goods sold ${m0(-at(p.cogs, i))} = ${m0(at(p.grossProfit, i))}`}
+              />
+              <Row label="Gross margin %" values={p.grossMargin} total={ratio(sum(p.grossProfit))} pct indent f={pctFx(p.grossProfit, "Gross profit")} />
               <Section label="OPERATING EXPENSES" />
-              <Lines lines={p.opex} />
-              <Row label="Total operating expenses" values={p.totalOpex} total={sum(p.totalOpex)} strong />
-              <Row label="OPERATING PROFIT" values={p.operatingProfit} total={sum(p.operatingProfit)} strong />
+              <Lines lines={p.opex} what="Daybook lines TO {a} (shown as minus)" />
+              <Row
+                label="Total operating expenses"
+                values={p.totalOpex}
+                total={sum(p.totalOpex)}
+                strong
+                f={(i) => listSum(p.opex.map((l) => ({ name: l.account.name, v: at(l.values, i) })).filter((x) => x.v), at(p.totalOpex, i))}
+              />
+              <Row
+                label="OPERATING PROFIT"
+                values={p.operatingProfit}
+                total={sum(p.operatingProfit)}
+                strong
+                f={(i) => `Gross profit ${m0(at(p.grossProfit, i))} − Operating expenses ${m0(-at(p.totalOpex, i))} = ${m0(at(p.operatingProfit, i))}`}
+              />
               <Section label="FINANCE COST (interest)" />
-              <Lines lines={p.finance} />
-              <Row label="Total finance cost" values={p.totalFinance} total={sum(p.totalFinance)} strong />
-              <Row label="NET PROFIT" values={p.netProfit} total={sum(p.netProfit)} strong />
-              <Row label="Operating margin %" values={p.operatingMargin} total={ratio(sum(p.operatingProfit))} pct indent />
-              <Row label="Net margin %" values={p.netMargin} total={ratio(sum(p.netProfit))} pct indent />
+              <Lines lines={p.finance} what="Daybook lines TO {a} (shown as minus)" />
+              <Row
+                label="Total finance cost"
+                values={p.totalFinance}
+                total={sum(p.totalFinance)}
+                strong
+                f={(i) => listSum(p.finance.map((l) => ({ name: l.account.name, v: at(l.values, i) })).filter((x) => x.v), at(p.totalFinance, i))}
+              />
+              <Row
+                label="NET PROFIT"
+                values={p.netProfit}
+                total={sum(p.netProfit)}
+                strong
+                f={(i) => `Operating profit ${m0(at(p.operatingProfit, i))} − Finance cost ${m0(-at(p.totalFinance, i))} = ${m0(at(p.netProfit, i))}`}
+              />
+              <Row label="Operating margin %" values={p.operatingMargin} total={ratio(sum(p.operatingProfit))} pct indent f={pctFx(p.operatingProfit, "Operating profit")} />
+              <Row label="Net margin %" values={p.netMargin} total={ratio(sum(p.netProfit))} pct indent f={pctFx(p.netProfit, "Net profit")} />
               <Section label="RETURN ON BORROWED MONEY (yearly %)" />
-              <Row label="Return on borrowed money" values={p.returnOnBorrowed} total={p.returnOverall} pct indent />
+              <Row
+                label="Return on borrowed money"
+                values={p.returnOnBorrowed}
+                total={p.returnOverall}
+                pct
+                indent
+                f={(i) =>
+                  `Operating profit ${m0(at(p.operatingProfit, i))} × 365 ÷ days ${i < 0 ? "since the first month" : "in the month"} ÷ Money borrowed ${m0(p.borrowed)} = ${fmtPct(i < 0 ? p.returnOverall : p.returnOnBorrowed[i])} a year`
+                }
+              />
               <tr>
                 <td className="pl-6">Average interest rate we pay</td>
                 <td colSpan={n} />
-                <td className="num">{fmtPct(p.avgInterestRate)}</td>
+                <td className="num" data-name="Average interest rate" data-f={`Interest per year ${m0(p.yearlyInterest)} ÷ Money borrowed ${m0(p.borrowed)} = ${fmtPct(p.avgInterestRate)}`}>
+                  {fmtPct(p.avgInterestRate)}
+                </td>
               </tr>
               <tr>
                 <td className="pl-6">Money borrowed today (lenders + bank OD)</td>
                 <td colSpan={n} />
-                <td className="num">{fmtMoney(p.borrowed, { decimals: 0 })}</td>
+                <td className="num" data-name="Money borrowed" data-f={`Cr balances of every Lender and Bank account (Balances page) = ${m0(p.borrowed)}`}>
+                  {fmtMoney(p.borrowed, { decimals: 0 })}
+                </td>
               </tr>
               <tr>
                 <td className="pl-6">Interest on it, per year</td>
                 <td colSpan={n} />
-                <td className="num">{fmtMoney(p.yearlyInterest, { decimals: 0 })}</td>
+                <td className="num" data-name="Interest per year" data-f={`Each lender's / bank's balance owed × its interest % (Masters), added up = ${m0(p.yearlyInterest)}`}>
+                  {fmtMoney(p.yearlyInterest, { decimals: 0 })}
+                </td>
               </tr>
               <tr>
                 <td className="pl-6">Operating profit covers the interest (times)</td>
                 <td colSpan={n} />
-                <td className="num">{p.interestCover === null ? "" : p.interestCover.toFixed(2)}</td>
+                <td
+                  className="num"
+                  data-name="Interest cover"
+                  data-f={p.interestCover === null ? undefined : `Yearly operating profit ${m0((p.returnOverall ?? 0) * p.borrowed)} ÷ Interest per year ${m0(p.yearlyInterest)} = ${p.interestCover.toFixed(2)} times`}
+                >
+                  {p.interestCover === null ? "" : p.interestCover.toFixed(2)}
+                </td>
               </tr>
               {p.cogsQty.length > 0 && (
                 <>
@@ -152,6 +243,7 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
             </tbody>
           </table>
         </div>
+        </FormulaZone>
         <p className="mt-2 text-xs text-gray-500">
           Return figures are annualised from the months shown, so a few months is only a rough guide - turmeric is seasonal. Accounts marked
           &quot;Finance cost&quot; in Masters are shown under FINANCE COST.

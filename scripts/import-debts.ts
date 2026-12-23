@@ -57,6 +57,10 @@ async function main() {
       await tx.debtTxn.createMany({
         data: txns.map(({ seq, ...t }) => ({ ...t, date: new Date(t.date), createdAt: new Date(base + (seq ?? 0) * 1000) })),
       });
+      // "go back to a date" can't go back past a reload (lib/books/undo.ts)
+      await tx.auditLog.create({
+        data: { action: "import", entity: "debts", entityId: "-", summary: `Imported ${debts.length} debts and ${txns.length} money log lines` },
+      });
     });
     console.log("\nLoaded.");
   } finally {

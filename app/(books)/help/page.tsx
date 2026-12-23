@@ -117,6 +117,9 @@ export default function HelpPage() {
           <li>New customer, farmer or expense head? Add it on the blank row in <b>Masters</b> first. Renaming later is safe.</li>
           <li>
             A mistake can simply be corrected - the app keeps every change in <b>Edit history</b> with who made it, so the trail stays honest.
+            Changed or deleted something by mistake? Press <b>Ctrl+Z</b> (or <b>Undo</b> at the bottom of the menu) straight away -
+            it takes back your last change, and again for the one before. <b>Ctrl+Y</b> puts it back. To put the whole books back to how
+            they were at a time, open <b>Edit history</b> and use <b>Go back to a date</b> (or <b>Go back to here</b> on a row).
           </li>
         </ul>
 

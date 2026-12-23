@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Result } from "@/lib/books/actions";
+import { onLocalUndo, trackSave } from "./local-undo";
 
 export interface SheetRow {
   key: string;
@@ -47,6 +48,8 @@ export function useSheet<R extends SheetRow>(opts: Options<R>) {
   const revs = useRef(new Map<string, number>()); // bumps on every edit
   const dirty = useRef(new Set<string>());
   const inFlight = useRef(new Set<string>());
+  // unsaved edits, newest last: what the row was before each one (undefined = as saved)
+  const history = useRef<{ key: string; prev: R | undefined }[]>([]);
   const optsRef = useRef(opts);
   optsRef.current = opts;
 
@@ -90,12 +93,46 @@ export function useSheet<R extends SheetRow>(opts: Options<R>) {
     });
 
   const onChange = useCallback((row: R) => {
+    history.current.push({ key: row.key, prev: dirty.current.has(row.key) ? latest.current.get(row.key) : undefined });
+    if (history.current.length > 200) history.current.shift();
     latest.current.set(row.key, row);
     revs.current.set(row.key, (revs.current.get(row.key) ?? 0) + 1);
     dirty.current.add(row.key);
     setDrafts((d) => new Map(d).set(row.key, row));
     setRowStatus(row.key, { state: "dirty" });
   }, []);
+
+  // Ctrl+Z on a row that is not saved yet: take back the last edit, box by box.
+  useEffect(
+    () =>
+      onLocalUndo(() => {
+        while (history.current.length) {
+          const { key, prev } = history.current.pop()!;
+          if (!dirty.current.has(key) || inFlight.current.has(key)) {
+            // already saved: that is the server's undo now
+            history.current = history.current.filter((h) => h.key !== key);
+            continue;
+          }
+          revs.current.set(key, (revs.current.get(key) ?? 0) + 1);
+          if (prev) {
+            latest.current.set(key, prev);
+            setDrafts((d) => new Map(d).set(key, prev));
+          } else {
+            dirty.current.delete(key);
+            latest.current.delete(key);
+            setDrafts((d) => {
+              const n = new Map(d);
+              n.delete(key);
+              return n;
+            });
+            setRowStatus(key, null);
+          }
+          return true;
+        }
+        return false;
+      }),
+    [],
+  );
 
   const saveRow = useCallback(
     async (key: string) => {
@@ -109,7 +146,7 @@ export function useSheet<R extends SheetRow>(opts: Options<R>) {
       setRowStatus(key, { state: "saving" });
       let res: SaveResult<R>;
       try {
-        res = await o.save(row);
+        res = await trackSave(o.save(row));
       } catch (e) {
         res = { ok: false, error: e instanceof Error ? e.message : "Could not reach the server" };
       }
@@ -180,8 +217,8 @@ export function useSheet<R extends SheetRow>(opts: Options<R>) {
         return;
       }
       if (!o.remove) return;
-      if (!window.confirm(`Delete ${o.describe?.(row) ?? "this row"}?\n\nThis cannot be undone (it stays in Edit history).`)) return;
-      const res = await o.remove(row.id);
+      if (!window.confirm(`Delete ${o.describe?.(row) ?? "this row"}?\n\nChanged your mind? Press Ctrl+Z (or Undo in the menu) to bring it back.`)) return;
+      const res = await trackSave(o.remove(row.id));
       if (!res.ok) {
         setRowStatus(row.key, { state: "error", message: res.error });
         return;

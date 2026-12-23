@@ -27,11 +27,14 @@ export default async function LoansPage() {
       </Link>
     ),
   });
+  const linkedNames = (accountId: string) =>
+    debtRows.filter((r) => r.debt.accountId === accountId).map((r) => `${r.debt.name}${r.debt.status === "Cleared" ? " (cleared)" : ""}`).join(", ");
   const mismatched = loans.filter((l) => l.difference !== null && Math.round(l.difference) !== 0).length;
-  const diffCell = (diff: number | null) => ({
+  const diffCell = (diff: number | null, books?: number, list?: number | null) => ({
     t: diff === null ? "" : fmtMoney(diff, { blankZero: true, decimals: 0 }),
     v: diff || null,
     cls: cn(diff && Math.round(diff) !== 0 && "font-semibold text-red-700"),
+    f: diff === null || books === undefined ? undefined : `Books ${fmtMoney(books, { decimals: 0 })} − Debts list ${fmtMoney(list ?? 0, { decimals: 0 })} = ${fmtMoney(diff, { decimals: 0 })}`,
   });
 
   return (
@@ -68,9 +71,17 @@ export default async function LoansPage() {
             key: l.lender.id,
             cells: {
               lender: link(l.lender.id, l.lender.name),
-              owed: { t: fmtMoney(l.owed, { decimals: 0 }), v: l.owed },
-              sheet: { t: l.debtsSheet === null ? "" : fmtMoney(l.debtsSheet, { decimals: 0 }), v: l.debtsSheet },
-              diff: diffCell(l.difference),
+              owed: {
+                t: fmtMoney(l.owed, { decimals: 0 }),
+                v: l.owed,
+                f: `${l.lender.name}'s Cr balance on Balances (opening + lines TO it − lines FROM it, sign turned round) = ${fmtMoney(l.owed, { decimals: 0 })}`,
+              },
+              sheet: {
+                t: l.debtsSheet === null ? "" : fmtMoney(l.debtsSheet, { decimals: 0 }),
+                v: l.debtsSheet,
+                f: l.debtsSheet === null ? undefined : `Still owed on the Debts list for ${linkedNames(l.lender.id)} = ${fmtMoney(l.debtsSheet, { decimals: 0 })}`,
+              },
+              diff: diffCell(l.difference, l.owed, l.debtsSheet),
               rate: { t: l.rate ? fmtPct(l.rate, 2) : "", v: l.rate || null },
               paid: { t: fmtMoney(l.interestPaid, { blankZero: true, decimals: 0 }), v: l.interestPaid || null },
               status: {
@@ -99,9 +110,13 @@ export default async function LoansPage() {
                   key: b.account.id,
                   cells: {
                     bank: link(b.account.id, b.account.name),
-                    used: { t: fmtMoney(-b.balance, { decimals: 0 }), v: -b.balance },
-                    list: { t: list === null ? "" : fmtMoney(list, { decimals: 0 }), v: list },
-                    diff: diffCell(list === null ? null : -b.balance - list),
+                    used: { t: fmtMoney(-b.balance, { decimals: 0 }), v: -b.balance, f: `${b.account.name}'s balance on Balances, sign turned round = ${fmtMoney(-b.balance, { decimals: 0 })}` },
+                    list: {
+                      t: list === null ? "" : fmtMoney(list, { decimals: 0 }),
+                      v: list,
+                      f: list === null ? undefined : `Still owed on the Debts list for ${linkedNames(b.account.id)} = ${fmtMoney(list, { decimals: 0 })}`,
+                    },
+                    diff: diffCell(list === null ? null : -b.balance - list, -b.balance, list),
                     rate: { t: b.account.interestRate ? fmtPct(b.account.interestRate, 2) : "", v: b.account.interestRate || null },
                   },
                 };

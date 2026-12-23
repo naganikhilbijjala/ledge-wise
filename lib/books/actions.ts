@@ -9,6 +9,7 @@ import { authOptions, liveUser } from "@/lib/auth";
 import { GROUPS, SETTING_GST_ACCOUNT } from "./constants";
 import { isValidISO } from "./dates";
 import { DEBT_KINDS, FREQUENCIES, readPayoffSettings, SETTING_PAYOFF, TXN_TYPES, type PayoffSettings } from "./debts";
+import { isUndoable, planRestore, redoLastFor, restoreTo, sameSnap, toSnap, undoLastFor } from "./undo";
 
 export type Result<T = { id: string }> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -30,6 +31,8 @@ async function audit(
   before?: unknown,
   after?: unknown,
 ) {
+  // a save that changed nothing is not a change (and Ctrl+Z should skip it)
+  if (action === "update" && before !== undefined && after !== undefined && sameSnap(toSnap(before), toSnap(after))) return;
   await prisma.auditLog.create({
     data: {
       userId: user.id,
@@ -40,6 +43,8 @@ async function audit(
       summary,
       before: before === undefined ? undefined : (JSON.parse(JSON.stringify(before)) as Prisma.InputJsonValue),
       after: after === undefined ? undefined : (JSON.parse(JSON.stringify(after)) as Prisma.InputJsonValue),
+      // full record copies on both sides (or none = did not exist), so it can be undone
+      undoable: isUndoable(entity),
     },
   });
 }
@@ -362,12 +367,13 @@ export async function deleteTxnType(id: string): Promise<Result> {
 export async function setGstAccount(accountId: string): Promise<Result> {
   return run(async () => {
     const user = await requireUser();
-    await prisma.setting.upsert({
+    const before = await prisma.setting.findUnique({ where: { key: SETTING_GST_ACCOUNT } });
+    const after = await prisma.setting.upsert({
       where: { key: SETTING_GST_ACCOUNT },
       update: { value: accountId },
       create: { key: SETTING_GST_ACCOUNT, value: accountId },
     });
-    await audit(user, "update", "setting", SETTING_GST_ACCOUNT, "Changed the GST account", undefined, { accountId });
+    await audit(user, before ? "update" : "create", "setting", SETTING_GST_ACCOUNT, "Changed the GST account", before ?? undefined, after);
     revalidateAll();
     return { id: accountId };
   });
@@ -590,9 +596,66 @@ export async function savePayoffSettings(input: PayoffSettings): Promise<Result>
     const user = await requireUser();
     const value = JSON.stringify(readPayoffSettings(JSON.stringify(input)));
     const before = await prisma.setting.findUnique({ where: { key: SETTING_PAYOFF } });
-    await prisma.setting.upsert({ where: { key: SETTING_PAYOFF }, create: { key: SETTING_PAYOFF, value }, update: { value } });
-    await audit(user, before ? "update" : "create", "setting", SETTING_PAYOFF, "Changed the payoff plan money", before?.value, value);
+    const after = await prisma.setting.upsert({ where: { key: SETTING_PAYOFF }, create: { key: SETTING_PAYOFF, value }, update: { value } });
+    await audit(user, before ? "update" : "create", "setting", SETTING_PAYOFF, "Changed the payoff plan money", before ?? undefined, after);
     revalidateAll();
     return { id: SETTING_PAYOFF };
+  });
+}
+
+// ---------------------------------------------------------------- Undo / redo / go back to a date
+
+/** Ctrl+Z: undo your last change. */
+export async function undoLast(): Promise<Result<{ what: string | null }>> {
+  return run(async () => {
+    const what = await undoLastFor(await requireUser());
+    if (what) revalidateAll();
+    return { what };
+  });
+}
+
+/** Ctrl+Y: redo what you last undid. */
+export async function redoLast(): Promise<Result<{ what: string | null }>> {
+  return run(async () => {
+    const what = await redoLastFor(await requireUser());
+    if (what) revalidateAll();
+    return { what };
+  });
+}
+
+const whenFmt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+
+function readWhen(iso: string): Date {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) throw new Error("Pick a date and time");
+  if (at > new Date()) throw new Error("That time is in the future");
+  return at;
+}
+
+export interface RestorePreview {
+  when: string;
+  changes: number;
+  people: string[];
+  records: { what: string; how: string }[];
+}
+
+/** What going back to that time would do - changes nothing. */
+export async function previewRestore(iso: string): Promise<Result<RestorePreview>> {
+  return run(async () => {
+    await requireUser();
+    const at = readWhen(iso);
+    const plan = await planRestore(at);
+    return { when: whenFmt.format(at), changes: plan.changes, people: plan.people, records: plan.records };
+  });
+}
+
+/** Put the books back to how they were at that time. Logins are not touched. Ctrl+Z undoes it. */
+export async function restoreBooks(iso: string): Promise<Result<{ count: number }>> {
+  return run(async () => {
+    const user = await requireUser();
+    const at = readWhen(iso);
+    const count = await restoreTo(user, at, whenFmt.format(at));
+    revalidateAll();
+    return { count };
   });
 }

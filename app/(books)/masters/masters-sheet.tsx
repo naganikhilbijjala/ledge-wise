@@ -7,7 +7,7 @@ import { DataGrid, type GridColumn, type Option } from "@/components/grid/data-g
 import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { GROUPS } from "@/lib/books/constants";
-import { fmtDrCr, fmtMoney, parseUserNumber, round2 } from "@/lib/books/format";
+import { fm2, fmtDrCr, fmtMoney, parseUserNumber, round2 } from "@/lib/books/format";
 import { deleteAccount, saveAccount } from "@/lib/books/actions";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +24,8 @@ export interface AccountRow extends SheetRow {
   isActive: boolean;
   notes: string | null;
   balance: number;
+  dr?: number;
+  cr?: number;
   used: number;
 }
 
@@ -199,6 +201,10 @@ export function MastersSheet({ rows, totalOpening, gstAccountId }: { rows: Accou
         kind: "readonly",
         align: "right",
         text: (r) => (r.id ? fmtDrCr(r.balance) : ""),
+        formula: (r) =>
+          r.id
+            ? `Opening ${fmtDrCr(r.opening ? (r.drcr === "Cr" ? -r.opening : r.opening) : 0)} + Debits ${fm2(r.dr)} (lines TO it) − Credits ${fm2(r.cr)} (lines FROM it) = ${fmtDrCr(r.balance)}`
+            : null,
         render: (r) =>
           r.id ? (
             <Link href={`/ledger?account=${r.id}`} className="hover:text-amber-700 hover:underline" onMouseDown={(e) => e.stopPropagation()}>
@@ -213,6 +219,7 @@ export function MastersSheet({ rows, totalOpening, gstAccountId }: { rows: Accou
         kind: "readonly",
         align: "right",
         text: (r) => (r.used ? String(r.used) : ""),
+        formula: (r) => (r.id ? `Daybook lines that use ${r.name} as FROM, TO or Party = ${r.used}` : null),
       },
     ],
     [gstAccountId],

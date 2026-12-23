@@ -259,6 +259,8 @@ export interface DuePeriod {
   due: number;
   paid: number;
   status: DueStatus;
+  /** What was still owed at the start of the month (the due is worked out on this). */
+  owed: number;
 }
 
 export interface DebtDue {
@@ -316,14 +318,10 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
     const own = (byDebt.get(d.id) ?? []).sort((a, b) => a.date.localeCompare(b.date));
     const p = periodsPerYear(d.frequency);
     const periods: DuePeriod[] = months.map((m) => {
-      let due: number;
-      if (d.frequency === "EMI") due = d.emi ?? 0;
-      else {
-        const before = own.filter((t) => t.type === "Principal" && t.date < `${m}-01`).reduce((s, t) => s + t.amount, 0);
-        const owed = Math.max(0, d.amount - d.paidBefore - before);
-        due = r0((owed * d.rate) / p);
-      }
-      return { month: m, day: d.dueDay, due, paid: 0, status: "upcoming" };
+      const before = own.filter((t) => t.type === "Principal" && t.date < `${m}-01`).reduce((s, t) => s + t.amount, 0);
+      const owed = Math.max(0, d.amount - d.paidBefore - before);
+      const due = d.frequency === "EMI" ? d.emi ?? 0 : r0((owed * d.rate) / p);
+      return { month: m, day: d.dueDay, due, paid: 0, status: "upcoming", owed };
     });
     const at = new Map(periods.map((x, i) => [x.month, i]));
     let extra = 0;

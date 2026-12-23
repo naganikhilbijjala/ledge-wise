@@ -4,7 +4,8 @@
  * A read-only report table with Excel-style sorting and filtering on every column.
  * Server pages build plain rows (text + optional sort value + optional JSX to show) and pass them in.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { FormulaBar } from "@/components/grid/formula-bar";
 import { applyView, ColumnMenu, distinctValues, HeaderTools, sortKeyOf, useColumnView } from "@/components/grid/column-menu";
 import { fmtDrCr, fmtMoney, fmtQty } from "@/lib/books/format";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,8 @@ export interface TCol {
   /** Show a total of the visible rows' sort values in the footer. */
   total?: "money" | "money0" | "drcr" | "qty" | "count";
   width?: number;
+  /** How every box in this column is worked out (when the boxes have no `f` of their own). */
+  f?: string;
 }
 
 export interface TCell {
@@ -32,6 +35,8 @@ export interface TCell {
   cls?: string;
   /** Stretch over this many columns (label rows like "Opening balance"). */
   span?: number;
+  /** How this number is worked out, with the figures - shown in the formula bar when clicked. */
+  f?: string;
 }
 
 export interface TRow {
@@ -62,6 +67,7 @@ export function DataTable({
   tableClassName?: string;
 }) {
   const cv = useColumnView();
+  const [pick, setPick] = useState<{ row: string; col: string } | null>(null);
   const kindOf = (c: TCol) => c.kind ?? (c.align === "right" ? "number" : "text");
   const colByKey = useMemo(() => new Map(columns.map((c) => [c.key, c])), [columns]);
 
@@ -98,6 +104,13 @@ export function DataTable({
     return fmtMoney(s, { decimals: c.total === "money0" ? 0 : 2 });
   };
 
+  const hasFormulas = useMemo(
+    () => columns.some((c) => c.f) || rows.some((r) => Object.values(r.cells).some((c) => !!c && typeof c === "object" && !!c.f)),
+    [columns, rows],
+  );
+  const pickedCol = pick ? colByKey.get(pick.col) : undefined;
+  const pickedCell = pick ? cellOf(rows.find((r) => r.key === pick.row)?.cells[pick.col]) : undefined;
+
   const renderRow = (r: TRow) => {
     let skip = 0;
     return (
@@ -109,11 +122,21 @@ export function DataTable({
           }
           const cell = cellOf(r.cells[c.key]);
           if (cell.span && cell.span > 1) skip = cell.span - 1;
+          const f = cell.f ?? (cell.t ? c.f : undefined);
+          const picked = pick?.row === r.key && pick.col === c.key;
           return (
             <td
               key={c.key}
               colSpan={cell.span}
-              className={cn(c.align === "right" && "num", c.align === "center" && "text-center", !cell.span && c.className, cell.cls)}
+              title={f ? `= ${f}` : undefined}
+              onClick={hasFormulas ? () => setPick({ row: r.key, col: c.key }) : undefined}
+              className={cn(
+                c.align === "right" && "num",
+                c.align === "center" && "text-center",
+                !cell.span && c.className,
+                cell.cls,
+                picked && "outline outline-2 -outline-offset-2 outline-amber-500",
+              )}
             >
               {cell.n ?? cell.t}
             </td>
@@ -126,6 +149,14 @@ export function DataTable({
   const menuCol = cv.menu ? colByKey.get(cv.menu.key) : undefined;
   return (
     <div className={className}>
+      {hasFormulas && (
+        <FormulaBar
+          name={pickedCol?.header ?? ""}
+          formula={pickedCell ? pickedCell.f ?? (pickedCell.t ? pickedCol?.f : undefined) : undefined}
+          value={pickedCell?.t}
+          calculated={false}
+        />
+      )}
       <div className="overflow-auto rounded border border-gray-300 bg-white print-full" style={{ maxHeight }}>
         <table className={cn("sheet w-full", tableClassName)}>
           {columns.some((c) => c.width) && (

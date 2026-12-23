@@ -108,17 +108,22 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
           <DataTable
             countLabel="months"
             columns={cols}
-            rows={[...months].reverse().map((m) => ({
+            rows={[...months].reverse().map((m, i, arr) => ({
               key: m.month,
               cells: {
                 month: { t: fmtMonth(m.month), v: m.month },
                 ...Object.fromEntries(people.map((p) => [`p:${p}`, m0(m.sentBy[p] ?? 0)])),
-                sent: m0(m.sent),
+                sent: { ...m0(m.sent), f: `${people.filter((p) => m.sentBy[p]).map((p) => `${p} ${fmtMoney(m.sentBy[p], { decimals: 0 })}`).join(" + ") || "Nothing sent"} = ${fmtMoney(m.sent, { decimals: 0 })}` },
                 interest: m0(m.interest),
                 principal: m0(m.principal),
                 other: m0(m.other),
-                closing: { t: fmtMoney(m.closing, { decimals: 0 }), v: m.closing, cls: m.closing < 0 ? "text-red-700" : undefined },
-                due: m0(m.interestDue),
+                closing: {
+                  t: fmtMoney(m.closing, { decimals: 0 }),
+                  v: m.closing,
+                  cls: m.closing < 0 ? "text-red-700" : undefined,
+                  f: `In hand at the end of the month before ${fmtMoney(arr[i + 1]?.closing ?? 0, { decimals: 0 })} + Sent ${fmtMoney(m.sent, { decimals: 0 })} − Interest ${fmtMoney(m.interest, { decimals: 0 })} − Principal ${fmtMoney(m.principal, { decimals: 0 })} − Other ${fmtMoney(m.other, { decimals: 0 })} = ${fmtMoney(m.closing, { decimals: 0 })}`,
+                },
+                due: { ...m0(m.interestDue), f: `Total of the dues for ${fmtMonth(m.month)} on the Interest due tab = ${fmtMoney(m.interestDue, { decimals: 0 })}` },
                 outside: m0(m.outside),
               },
             }))}

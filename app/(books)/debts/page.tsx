@@ -49,8 +49,8 @@ export default async function DebtsPage() {
     lastPayment: r.lastPayment,
   }));
 
-  const card = (label: string, value: string, sub?: string, cls = "") => (
-    <div className={`rounded border border-gray-200 bg-white px-3 py-2 ${cls}`}>
+  const card = (label: string, value: string, sub?: string, cls = "", f?: string) => (
+    <div className={`rounded border border-gray-200 bg-white px-3 py-2 ${cls}`} title={f ? `= ${f}` : undefined}>
       <div className="text-xs text-gray-500">{label}</div>
       <div className="text-lg font-semibold">{value}</div>
       {sub && <div className="text-xs text-gray-500">{sub}</div>}
@@ -61,11 +61,11 @@ export default async function DebtsPage() {
     <div className="flex h-full flex-col">
       <DebtsTabs active="/debts" />
       <div className="grid grid-cols-2 gap-2 px-3 pt-3 md:grid-cols-5">
-        {card("Total still owed", fmtMoney(tot.owed, { decimals: 0 }), `${rows.filter((r) => r.debt.status !== "Cleared" && r.debt.kind !== "Lent out").length} loans`)}
-        {card("Interest per year", fmtMoney(tot.yearlyInterest, { decimals: 0 }), tot.owed ? `average ${fmtPct(tot.yearlyInterest / tot.owed, 2)}` : undefined)}
-        {card("Every month (interest + EMIs)", fmtMoney(tot.monthlyCost, { decimals: 0 }))}
-        {card("Interest still to pay this month", fmtMoney(thisMonth, { decimals: 0 }), "see Interest due", thisMonth > 0 ? "border-amber-300" : "")}
-        {card("Money in hand with Nana", fmtMoney(inHand, { decimals: 0 }), "sent minus paid out", inHand < 0 ? "border-red-300 text-red-700" : "")}
+        {card("Total still owed", fmtMoney(tot.owed, { decimals: 0 }), `${rows.filter((r) => r.debt.status !== "Cleared" && r.debt.kind !== "Lent out").length} loans`, "", "Total of Still owed for every active loan (money lent to others not counted)")}
+        {card("Interest per year", fmtMoney(tot.yearlyInterest, { decimals: 0 }), tot.owed ? `average ${fmtPct(tot.yearlyInterest / tot.owed, 2)}` : undefined, "", "Total of Interest / yr (still owed × rate) for every active loan; average = interest ÷ owed")}
+        {card("Every month (interest + EMIs)", fmtMoney(tot.monthlyCost, { decimals: 0 }), undefined, "", "Total of Per month: the EMI, or Interest / yr ÷ 12")}
+        {card("Interest still to pay this month", fmtMoney(thisMonth, { decimals: 0 }), "see Interest due", thisMonth > 0 ? "border-amber-300" : "", "This month's dues − interest paid for them (Interest due tab)")}
+        {card("Money in hand with Nana", fmtMoney(inHand, { decimals: 0 }), "sent minus paid out", inHand < 0 ? "border-red-300 text-red-700" : "", "Everything Sent − every Interest, Principal and Other line paid from it (Money sent & paid)")}
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 px-3 pt-2 text-xs text-gray-600">
         {tot.byKind.map((k) => (

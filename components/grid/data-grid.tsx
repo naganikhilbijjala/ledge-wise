@@ -12,6 +12,7 @@
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { FormulaBar } from "./formula-bar";
 import { applyView, ColumnMenu, distinctValues, HeaderTools, sortKeyOf, useColumnView } from "./column-menu";
 
 export type CellKind = "text" | "number" | "date" | "select" | "multiselect" | "checkbox" | "readonly";
@@ -44,6 +45,8 @@ export interface GridColumn<R> {
   cellClass?: (row: R) => string | undefined;
   render?: (row: R) => React.ReactNode;
   sticky?: boolean;
+  /** How a worked-out box is calculated, with this row's figures - shown in the formula bar (like Excel). */
+  formula?: (row: R) => string | null | undefined;
   /** Value to sort by (defaults to the shown text, read as a number or date where it looks like one). */
   sortValue?: (row: R) => string | number | null;
 }
@@ -415,8 +418,16 @@ export function DataGrid<R>(props: Props<R>) {
     });
   }, [columns]);
 
+  const selCol = sel ? columns[sel.c] : undefined;
+  const selRow = sel ? rows[sel.r] : undefined;
   return (
     <div className={cn("flex min-h-0 flex-col", props.className)}>
+      <FormulaBar
+        name={selCol ? (typeof selCol.header === "string" ? selCol.header : selCol.key) : ""}
+        formula={selCol && selRow !== undefined ? selCol.formula?.(selRow) : null}
+        value={selCol && selRow !== undefined ? (selCol.kind === "checkbox" ? cellText(selCol, selRow) : (selCol.editText ?? selCol.text)(selRow)) : ""}
+        calculated={!!selCol && selRow !== undefined && !editable(selCol, selRow)}
+      />
       <div
         ref={wrap}
         tabIndex={0}
@@ -479,12 +490,6 @@ export function DataGrid<R>(props: Props<R>) {
         </table>
       </div>
       <div className="no-print flex h-6 items-center gap-3 px-1 text-xs text-gray-500">
-        {sel && columns[sel.c] && (
-          <span>
-            {typeof columns[sel.c].header === "string" ? columns[sel.c].header : columns[sel.c].key}
-            {columns[sel.c].kind === "readonly" && " (worked out automatically)"}
-          </span>
-        )}
         {message && <span className="text-amber-700">{message}</span>}
         {cv.active && (
           <span className="flex items-center gap-1 rounded bg-amber-100 px-1.5 text-amber-800">
@@ -567,7 +572,7 @@ function GridRowInner<R>(p: RowProps<R>) {
               col.sticky && "z-[5] bg-white",
             )}
             style={p.stickyLeft[c] !== undefined ? { left: p.stickyLeft[c], position: "sticky" } : undefined}
-            title={!editing ? col.text(row) || undefined : undefined}
+            title={!editing ? (ro && col.formula?.(row)) || col.text(row) || undefined : undefined}
           >
             {editing ? (
               <Editor col={col} row={row} edit={editing} setEdit={p.setEdit} finishEdit={p.finishEdit} />

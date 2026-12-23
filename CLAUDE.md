@@ -24,7 +24,12 @@
   + `components/grid/use-sheet.ts` (saves a row when you leave it).
 - `lib/books/engine.ts` - ALL calculations (balances, ledger, stock, batches, receivables, P&L, loans,
   dashboard, Check column). Pages only read from it. Pure functions, unit tested.
-- `lib/books/actions.ts` - server actions; every change writes an `AuditLog` row (Edit history page).
+- `lib/books/actions.ts` - server actions; every change writes an `AuditLog` row (Edit history page) with full
+  before/after record copies.
+- `lib/books/undo.ts` - Ctrl+Z / Ctrl+Y (your own last change; refused if the record changed since) and
+  "Go back to a date" (Edit history), all from the AuditLog; each is itself logged and undoable. Logins are never
+  rolled back; can't go back past the last `import` row. Unsaved sheet typing is undone first
+  (`components/grid/local-undo.ts`). Buttons + toast: `components/undo-bar.tsx`.
 - `lib/import/excel.ts` + `scripts/import-excel.ts` - workbook import.
 - DB tables are prefixed `book_*`; the `User` table is shared with the old app.
 

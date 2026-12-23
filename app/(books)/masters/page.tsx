@@ -22,6 +22,8 @@ export default async function MastersPage() {
     isActive: a.isActive,
     notes: a.notes,
     balance: bal.get(a.id)?.balance ?? 0,
+    dr: bal.get(a.id)?.dr ?? 0,
+    cr: bal.get(a.id)?.cr ?? 0,
     used: used.get(a.id) ?? 0,
   }));
   const totalOpening = ix.books.accounts.reduce((s, a) => s + a.opening, 0);

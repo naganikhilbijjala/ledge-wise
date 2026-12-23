@@ -175,8 +175,17 @@ model AuditLog {
   summary  String
   before   Json?
   after    Json?
+  /// The before / after are full record copies, so the change can be undone (lib/books/undo.ts).
+  undoable Boolean  @default(false)
+  /// When this change was undone (Ctrl+Z), and the change an undo / redo row reverses.
+  undoneAt DateTime?
+  undoOf   String?
+  /// Changes made together (a "go back to a date" restore) share a group and are undone together.
+  groupId  String?
 
   @@index([at])
+  @@index([userId, at])
+  @@index([groupId])
   @@index([entity, entityId])
   @@map("book_audit_log")
 }

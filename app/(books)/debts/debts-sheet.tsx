@@ -6,7 +6,7 @@ import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { DEBT_KINDS, FREQUENCIES } from "@/lib/books/debts";
 import { fmtDate, parseUserDate, todayIST } from "@/lib/books/dates";
-import { fmtMoney, parseUserNumber, round2 } from "@/lib/books/format";
+import { fm, fmtMoney, fmtPct, parseUserNumber, round2 } from "@/lib/books/format";
 import { deleteDebt, saveDebt } from "@/lib/books/actions";
 import { cn } from "@/lib/utils";
 
@@ -195,6 +195,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         kind: "readonly",
         align: "right",
         text: money((r) => r.principalLogged),
+        formula: (r) => (r.id ? `Total of the Principal lines for ${r.name} in Money sent & paid = ${fm(r.principalLogged)}` : null),
       },
       {
         key: "owed",
@@ -204,6 +205,10 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         align: "right",
         text: (r) => (live(r) ? fmtMoney(owedOf(r), { decimals: 0 }) : "Cleared"),
         sortValue: (r) => (live(r) ? owedOf(r) : -1),
+        formula: (r) =>
+          live(r)
+            ? `Amount taken ${fm(r.amount)} − Paid before ${fm(r.paidBefore)} − Paid (log) ${fm(r.principalLogged)} = ${fm(owedOf(r))}`
+            : "Cleared - nothing owed",
         cellClass: (r) => cn("font-semibold", live(r) && owedOf(r) < -0.5 && "text-red-700"),
       },
       {
@@ -272,6 +277,8 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         kind: "readonly",
         align: "right",
         text: (r) => (live(r) ? fmtMoney(Math.max(0, owedOf(r)) * (r.rate ?? 0), { blankZero: true, decimals: 0 }) : ""),
+        formula: (r) =>
+          live(r) ? `Still owed ${fm(Math.max(0, owedOf(r)))} × Rate ${fmtPct(r.rate ?? 0, 2)} = ${fm(Math.max(0, owedOf(r)) * (r.rate ?? 0))}` : null,
       },
       {
         key: "monthly",
@@ -284,6 +291,12 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
           !live(r) || r.kind === "Lent out"
             ? ""
             : fmtMoney(r.frequency === "EMI" && r.emi ? r.emi : (Math.max(0, owedOf(r)) * (r.rate ?? 0)) / 12, { blankZero: true, decimals: 0 }),
+        formula: (r) =>
+          !live(r) || r.kind === "Lent out"
+            ? null
+            : r.frequency === "EMI" && r.emi
+              ? `The EMI ${fm(r.emi)}`
+              : `Interest / yr ${fm(Math.max(0, owedOf(r)) * (r.rate ?? 0))} ÷ 12 = ${fm((Math.max(0, owedOf(r)) * (r.rate ?? 0)) / 12)}`,
       },
       {
         key: "interestPaid",
@@ -292,6 +305,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         kind: "readonly",
         align: "right",
         text: money((r) => r.interestPaid),
+        formula: (r) => (r.id ? `Total of the Interest lines for ${r.name} in Money sent & paid = ${fm(r.interestPaid)}` : null),
       },
       {
         key: "last",
@@ -299,6 +313,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         width: 86,
         kind: "readonly",
         text: (r) => fmtDate(r.lastPayment),
+        formula: (r) => (r.lastPayment ? `Latest interest or principal line for ${r.name} in Money sent & paid` : null),
       },
       {
         key: "takenOn",

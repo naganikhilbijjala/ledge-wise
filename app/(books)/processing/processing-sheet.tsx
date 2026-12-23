@@ -5,7 +5,7 @@ import { DataGrid, type GridColumn, type Option } from "@/components/grid/data-g
 import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { fmtDate, parseUserDate, todayIST } from "@/lib/books/dates";
-import { fmtMoney, fmtPct, fmtQty, parseUserNumber } from "@/lib/books/format";
+import { fm, fm2, fmtMoney, fmtPct, fmtQty, fq, parseUserNumber } from "@/lib/books/format";
 import { deleteBatch, saveBatch } from "@/lib/books/actions";
 
 export interface BatchRow extends SheetRow {
@@ -21,6 +21,9 @@ export interface BatchRow extends SheetRow {
   processingCost: number | null;
   totalCost: number | null;
   costPerUnit: number | null;
+  inputRate?: number;
+  inputRateFrom?: string;
+  expenseLines?: number;
 }
 
 function nextBatchNo(prev: string | undefined): string {
@@ -149,7 +152,15 @@ export function ProcessingSheet({
         parse: num((r, n) => ({ ...r, outputQty: n }), "Output qty"),
         cellClass: (r) => (r.id && r.outputQty === null ? "bg-amber-50" : undefined),
       },
-      { key: "loss", header: "Loss Qty", width: 72, kind: "readonly", align: "right", text: (r) => fmtQty(loss(r)) },
+      {
+        key: "loss",
+        header: "Loss Qty",
+        width: 72,
+        kind: "readonly",
+        align: "right",
+        text: (r) => fmtQty(loss(r)),
+        formula: (r) => (loss(r) === null ? "Type the Output Qty" : `Input Qty ${fq(r.inputQty)} − Output Qty ${fq(r.outputQty)} = ${fq(loss(r))}`),
+      },
       {
         key: "lossPct",
         header: "Loss %",
@@ -157,9 +168,21 @@ export function ProcessingSheet({
         kind: "readonly",
         align: "right",
         text: (r) => (loss(r) !== null && r.inputQty ? fmtPct(loss(r)! / r.inputQty) : ""),
+        formula: (r) => (loss(r) !== null && r.inputQty ? `Loss Qty ${fq(loss(r))} ÷ Input Qty ${fq(r.inputQty)} = ${fmtPct(loss(r)! / r.inputQty)}` : null),
         cellClass: (r) => (loss(r) !== null && r.inputQty && loss(r)! / r.inputQty > 0.25 ? "font-semibold text-red-700" : undefined),
       },
-      { key: "inCost", header: "Cost of input", width: 104, kind: "readonly", align: "right", text: (r) => fmtMoney(r.inputCost, { decimals: 0, blankZero: true }) },
+      {
+        key: "inCost",
+        header: "Cost of input",
+        width: 104,
+        kind: "readonly",
+        align: "right",
+        text: (r) => fmtMoney(r.inputCost, { decimals: 0, blankZero: true }),
+        formula: (r) =>
+          r.id && r.inputRate !== undefined
+            ? `Input Qty ${fq(r.inputQty)} × ${r.inputCommodityId ? com.get(r.inputCommodityId)?.name ?? "input" : "input"} ${r.inputRateFrom} ${fm2(r.inputRate)} = ${fm(r.inputCost)}`
+            : null,
+      },
       {
         key: "procCost",
         header: "Processing cost",
@@ -168,9 +191,30 @@ export function ProcessingSheet({
         kind: "readonly",
         align: "right",
         text: (r) => fmtMoney(r.processingCost, { decimals: 0, blankZero: true }),
+        formula: (r) =>
+          r.id
+            ? `Total of ${r.expenseLines ?? 0} expense line(s) in the Daybook with Bill / Batch No "${r.batchNo}" = ${fm(r.processingCost)}`
+            : null,
       },
-      { key: "total", header: "TOTAL BATCH COST", width: 118, kind: "readonly", align: "right", text: (r) => fmtMoney(r.totalCost, { decimals: 0, blankZero: true }) },
-      { key: "cpu", header: "Cost per unit of output", width: 110, kind: "readonly", align: "right", text: (r) => fmtMoney(r.costPerUnit, { blankZero: true }) },
+      {
+        key: "total",
+        header: "TOTAL BATCH COST",
+        width: 118,
+        kind: "readonly",
+        align: "right",
+        text: (r) => fmtMoney(r.totalCost, { decimals: 0, blankZero: true }),
+        formula: (r) => (r.id ? `Cost of input ${fm(r.inputCost)} + Processing cost ${fm(r.processingCost)} = ${fm(r.totalCost)}` : null),
+      },
+      {
+        key: "cpu",
+        header: "Cost per unit of output",
+        width: 110,
+        kind: "readonly",
+        align: "right",
+        text: (r) => fmtMoney(r.costPerUnit, { blankZero: true }),
+        formula: (r) =>
+          r.id && r.outputQty ? `TOTAL BATCH COST ${fm(r.totalCost)} ÷ Output Qty ${fq(r.outputQty)} = ${fm2(r.costPerUnit)}` : null,
+      },
       { key: "notes", header: "Notes", width: 200, kind: "text", text: (r) => r.notes ?? "", parse: (r, s) => ({ ...r, notes: s.trim() || null }) },
     ];
   }, [acc, com, comOptions, millOptions]);
