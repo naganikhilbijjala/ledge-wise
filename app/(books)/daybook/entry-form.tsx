@@ -175,6 +175,7 @@ export function EntryForm(p: Props) {
   const unit = f.commodityId ? p.commodities.find((c) => c.id === f.commodityId)?.unit : undefined;
 
   const save = async (again: boolean) => {
+    if (!f.narration.trim()) return setError("Write a narration - what this entry is for");
     setBusy(true);
     setError(null);
     const res = await saveEntry({ id: p.entry?.id ?? null, ...draft });
@@ -312,8 +313,8 @@ export function EntryForm(p: Props) {
             </>
           )}
           <div className="sm:col-span-2">
-            <L label="Narration">
-              <textarea className="field w-full" rows={2} value={f.narration} onChange={(e) => set({ narration: e.target.value })} />
+            <L label="Narration" need hint="What this entry is for - required">
+              <textarea className="field w-full" rows={2} required value={f.narration} onChange={(e) => set({ narration: e.target.value })} />
             </L>
           </div>
         </div>

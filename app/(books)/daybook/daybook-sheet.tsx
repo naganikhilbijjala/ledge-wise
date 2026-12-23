@@ -378,6 +378,7 @@ export function DaybookSheet(p: Props) {
           {[...p.months].reverse().map((m) => (
             <option key={m} value={m}>
               {fmtMonth(m)}
+              {m > p.today.slice(0, 7) ? " ⚠ future date - check" : ""}
             </option>
           ))}
           <option value="all">All months</option>
