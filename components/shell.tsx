@@ -35,7 +35,7 @@ const NAV = [
   { href: "/stock", label: "Stock", icon: Package },
   { href: "/processing", label: "Processing", icon: Factory },
   { href: "/pnl", label: "P&L", icon: TrendingUp },
-  { href: "/loans", label: "Loans", icon: HandCoins },
+  { href: "/debts", label: "Debts", icon: HandCoins },
   { href: "/masters", label: "Masters", icon: Users },
   { href: "/settings", label: "Rules & Settings", icon: Settings },
   { href: "/history", label: "Edit history", icon: History },
@@ -79,7 +79,7 @@ export function Shell({ user, children }: { user: { name: string }; children: Re
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-2">
           {NAV.map(({ href, label, icon: Icon }) => {
-            const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+            const active = href === "/" ? pathname === "/" : pathname.startsWith(href) || (href === "/debts" && pathname.startsWith("/loans"));
             return (
               <Link
                 key={href}
@@ -121,7 +121,7 @@ export function Shell({ user, children }: { user: { name: string }; children: Re
           <button onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu size={20} />
           </button>
-          <span className="font-semibold">{NAV.find((n) => (n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)))?.label}</span>
+          <span className="font-semibold">{(pathname.startsWith("/loans") ? "Debts" : NAV.find((n) => (n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)))?.label)}</span>
         </header>
         <main className="min-h-0 flex-1 overflow-auto print-full">{children}</main>
       </div>

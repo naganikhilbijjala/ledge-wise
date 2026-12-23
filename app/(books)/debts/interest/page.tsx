@@ -1,0 +1,184 @@
+import Link from "next/link";
+import { DebtsTabs } from "@/components/debts-tabs";
+import { DataTable, type TCol } from "@/components/data-table";
+import { PrintButton } from "@/components/filters";
+import { loadDebts } from "@/lib/books/debts-load";
+import { dueTotalsByMonth, interestDue, type DueStatus } from "@/lib/books/debts";
+import { financialYear, fmtMonth, fyRange, monthRange, todayIST } from "@/lib/books/dates";
+import { fmtMoney, fmtPct } from "@/lib/books/format";
+import { cn } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+const CELL: Record<DueStatus, string> = {
+  paid: "bg-green-50 text-green-800",
+  part: "bg-amber-100 text-amber-900",
+  late: "bg-red-100 text-red-800 font-medium",
+  due: "bg-blue-50 text-blue-800 font-medium",
+  upcoming: "text-gray-600",
+  unlogged: "bg-gray-100 text-gray-500 italic",
+};
+const WORD: Record<DueStatus, string> = {
+  paid: "Paid",
+  part: "Part paid",
+  late: "Not paid",
+  due: "Due this month",
+  upcoming: "Coming",
+  unlogged: "EMI not in the log",
+};
+
+export default async function InterestPage({ searchParams }: { searchParams: Promise<{ fy?: string }> }) {
+  const sp = await searchParams;
+  const { debts, txns } = await loadDebts();
+  const today = todayIST();
+  const month = today.slice(0, 7);
+  const fy = sp.fy && /^\d{4}-\d{2}$/.test(sp.fy) ? sp.fy : financialYear(today);
+  const { from, to } = fyRange(fy);
+  const months = monthRange(from, to);
+  const start = txns.length ? txns.map((t) => t.date).sort()[0].slice(0, 7) : month;
+  const rows = interestDue(debts, txns, { from: months[0], to: months[months.length - 1], today });
+  const totals = dueTotalsByMonth(rows);
+  // everything not paid since the money log started, whatever year is shown
+  const owing = interestDue(debts, txns, { from: start, to: month, today })
+    .flatMap((r) => r.periods.filter((p) => p.status === "late" || p.status === "part" || p.status === "due").map((p) => ({ debt: r.debt, p })))
+    .sort((a, b) => a.p.month.localeCompare(b.p.month) || (a.p.day ?? 0) - (b.p.day ?? 0));
+  const owingTotal = owing.reduce((s, x) => s + x.p.due - x.p.paid, 0);
+  const thisMonth = totals.get(month);
+  const fyNow = financialYear(today);
+  const fyStart = Number(financialYear(start + "-01").slice(0, 4));
+  const fyOptions: string[] = [];
+  for (let y = fyStart; y <= Number(fyNow.slice(0, 4)) + 1; y++) fyOptions.push(`${y}-${String((y + 1) % 100).padStart(2, "0")}`);
+
+  const cols: TCol[] = [
+    { key: "name", header: "Lender" },
+    { key: "rate", header: "Rate", align: "right" },
+    { key: "freq", header: "Paid", title: "How often interest is paid" },
+    ...months.map((m) => ({ key: m, header: fmtMonth(m).replace(" 20", " '"), align: "right" as const, total: "money0" as const })),
+    { key: "year", header: "Year due", align: "right", total: "money0", className: "font-medium" },
+    { key: "paid", header: "Year paid", align: "right", total: "money0" },
+    { key: "extra", header: "Paid extra", title: "Interest paid beyond the dues worked out here (paid ahead, or for years before the log)", align: "right", total: "money0" },
+  ];
+
+  return (
+    <div className="pb-6">
+      <DebtsTabs active="/debts/interest" />
+      <div className="flex flex-wrap items-end justify-between gap-3 px-4 pb-3 pt-3">
+        <div>
+          <h1 className="page-title">Interest due</h1>
+          <p className="page-sub">
+            When each lender&apos;s interest falls due, worked out on what was owed at the time. Interest lines in the money log tick them off (oldest
+            first, or the month in &quot;For month&quot;).
+          </p>
+        </div>
+        <div className="no-print flex items-center gap-2">
+          {fyOptions.map((f) => (
+            <Link key={f} href={`/debts/interest?fy=${f}`} className={cn("rounded border px-2 py-1 text-sm", f === fy ? "border-amber-400 bg-amber-50 font-medium" : "border-gray-200 bg-white")}>
+              FY {f}
+            </Link>
+          ))}
+          <PrintButton />
+        </div>
+      </div>
+      <div className="grid gap-3 px-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <div className="rounded border border-gray-200 bg-white p-3">
+          <div className="mb-1 text-sm font-semibold text-gray-700">{fmtMonth(month)}</div>
+          <div className="grid grid-cols-3 gap-2 text-sm">
+            <div>
+              <div className="text-xs text-gray-500">Due</div>
+              <div className="font-semibold tabular-nums">{fmtMoney(thisMonth?.due ?? 0, { decimals: 0 })}</div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500">Paid</div>
+              <div className="font-semibold tabular-nums text-green-700">{fmtMoney(thisMonth?.paid ?? 0, { decimals: 0 })}</div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500">Left</div>
+              <div className="font-semibold tabular-nums">{fmtMoney(Math.max(0, (thisMonth?.due ?? 0) - (thisMonth?.paid ?? 0)), { decimals: 0 })}</div>
+            </div>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2 text-xs">
+            {(["paid", "part", "late", "due", "upcoming", "unlogged"] as DueStatus[]).map((s) => (
+              <span key={s} className={cn("rounded px-1.5 py-0.5", CELL[s], s === "upcoming" && "bg-gray-50")}>
+                {WORD[s]}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className={cn("rounded border bg-white p-3", owing.length ? "border-red-200" : "border-green-200")}>
+          <div className="mb-1 flex justify-between text-sm font-semibold text-gray-700">
+            <span>Still to pay (up to this month)</span>
+            <span className={cn("tabular-nums", owingTotal > 0 && "text-red-700")}>{fmtMoney(owingTotal, { decimals: 0 })}</span>
+          </div>
+          {owing.length === 0 ? (
+            <div className="text-sm text-green-700">All interest due so far is paid.</div>
+          ) : (
+            <div className="max-h-48 overflow-y-auto text-sm">
+              <table className="w-full">
+                <tbody>
+                  {owing.map(({ debt, p }) => (
+                    <tr key={debt.id + p.month} className="border-t border-gray-100">
+                      <td className="py-0.5 pr-2 text-gray-500">
+                        {p.day ? `${p.day} ` : ""}
+                        {fmtMonth(p.month)}
+                      </td>
+                      <td className="pr-2">{debt.name}</td>
+                      <td className={cn("pr-2 text-xs", p.status === "due" ? "text-blue-700" : "text-red-700")}>{WORD[p.status]}</td>
+                      <td className="text-right tabular-nums">{fmtMoney(p.due - p.paid, { decimals: 0 })}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="px-4 pt-3">
+        <DataTable
+          countLabel="loans"
+          maxHeight="none"
+          columns={cols}
+          rows={rows.map((r) => {
+            const by = new Map(r.periods.map((p) => [p.month, p]));
+            const yearDue = r.periods.reduce((s, p) => s + p.due, 0);
+            const yearPaid = r.periods.reduce((s, p) => s + p.paid, 0);
+            return {
+              key: r.debt.id,
+              cells: {
+                name: { t: r.debt.name, cls: r.debt.status === "Cleared" ? "text-gray-400" : undefined },
+                rate: { t: fmtPct(r.debt.rate, 2), v: r.debt.rate },
+                freq: r.debt.frequency,
+                ...Object.fromEntries(
+                  months.map((m) => {
+                    const p = by.get(m);
+                    if (!p) return [m, { t: "" }];
+                    return [
+                      m,
+                      {
+                        t: fmtMoney(p.due, { decimals: 0 }),
+                        v: p.due,
+                        cls: cn("whitespace-nowrap", CELL[p.status]),
+                        n: (
+                          <span title={`${WORD[p.status]}${p.paid ? ` - paid ${fmtMoney(p.paid, { decimals: 0 })}` : ""}${p.day ? ` - due on day ${p.day}` : ""}`}>
+                            {fmtMoney(p.due, { decimals: 0 })}
+                          </span>
+                        ),
+                      },
+                    ];
+                  }),
+                ),
+                year: { t: fmtMoney(yearDue, { blankZero: true, decimals: 0 }), v: yearDue || null },
+                paid: { t: fmtMoney(yearPaid, { blankZero: true, decimals: 0 }), v: yearPaid || null },
+                extra: { t: fmtMoney(r.extra, { blankZero: true, decimals: 0 }), v: r.extra || null, cls: "text-gray-500" },
+              },
+            };
+          })}
+        />
+        <p className="mt-2 text-xs text-gray-500">
+          Hover a month to see what was paid. Due months and days come from the Debts list (Interest paid / Due month / Due day). Bank and EMI
+          loans are monthly. Interest paid counts from {fmtMonth(start)}, when the money log starts. EMI months with nothing in the log are
+          shown grey and not counted as owing (they are usually auto-debited) - add them to the money log to tick them off.
+        </p>
+      </div>
+    </div>
+  );
+}

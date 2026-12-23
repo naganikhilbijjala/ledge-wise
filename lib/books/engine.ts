@@ -690,7 +690,15 @@ export interface LoanRow {
   status: string;
 }
 
-export function computeLoans(ix: BookIndex, balances: Map<string, BalanceRow> = computeBalances(ix)): LoanRow[] {
+/**
+ * What each lender is owed per the books, against the Debts list (`debtsOwed`: account id -> still
+ * owed on the debts linked to it). Without it, the old "Debts sheet" figure from Masters is used.
+ */
+export function computeLoans(
+  ix: BookIndex,
+  balances: Map<string, BalanceRow> = computeBalances(ix),
+  debtsOwed?: Map<string, number>,
+): LoanRow[] {
   const paid = new Map<string, number>();
   for (const e of ix.entries) {
     if (e.partyId && ix.account.get(e.toId)?.isFinanceCost) paid.set(e.partyId, (paid.get(e.partyId) ?? 0) + e.amount);
@@ -700,7 +708,7 @@ export function computeLoans(ix: BookIndex, balances: Map<string, BalanceRow> = 
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((a) => {
       const owed = -(balances.get(a.id)?.balance ?? 0);
-      const sheet = a.debtsSheetBalance;
+      const sheet = debtsOwed ? (debtsOwed.get(a.id) ?? null) : a.debtsSheetBalance;
       const diff = sheet === null ? null : round2(owed - sheet);
       const rate = a.interestRate ?? 0;
       return {
@@ -713,9 +721,9 @@ export function computeLoans(ix: BookIndex, balances: Map<string, BalanceRow> = 
         interestPaid: paid.get(a.id) ?? 0,
         status:
           diff === null
-            ? "Not on Debts sheet"
+            ? "Not on Debts list"
             : Math.round(diff) === 0
-              ? "Agrees with Debts sheet"
+              ? "Agrees with Debts list"
               : diff > 0
                 ? "This book shows MORE owed"
                 : "This book shows LESS owed",
@@ -900,7 +908,7 @@ export function computeDashboard(
         href: "/stock",
       },
       {
-        label: "Loans agree with Debts sheet",
+        label: "Loans agree with Debts list",
         ok: loanMismatch.length === 0,
         detail:
           loanMismatch.length === 0 ? "OK - every lender agrees" : `${loanMismatch.length} lender(s) differ`,

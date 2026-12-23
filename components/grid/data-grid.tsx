@@ -393,7 +393,9 @@ export function DataGrid<R>(props: Props<R>) {
       if (e && e.r === r && e.c === c) return;
       if (e && !finishEdit(true)) return;
       if (s && s.r === r && s.c === c && ev.detail === 1) {
-        // a second tap on the selected cell opens it (handy on phones)
+        // a second tap on the selected cell opens it (handy on phones); keep the click from
+        // taking focus away from the editor that opens
+        ev.preventDefault();
         startEdit(r, c);
       } else {
         moveTo(r, c);
@@ -570,7 +572,10 @@ function GridRowInner<R>(p: RowProps<R>) {
             {editing ? (
               <Editor col={col} row={row} edit={editing} setEdit={p.setEdit} finishEdit={p.finishEdit} />
             ) : col.kind === "checkbox" ? (
-              <span className={cn("inline-block h-3.5 w-3.5 rounded-sm border align-middle", col.value?.(row) ? "border-amber-600 bg-amber-500" : "border-gray-400")} />
+              // a read-only box with nothing to say (does not apply to this row) is left empty
+              ro && !col.text(row) ? null : (
+                <span className={cn("inline-block h-3.5 w-3.5 rounded-sm border align-middle", col.value?.(row) ? "border-amber-600 bg-amber-500" : "border-gray-400")} />
+              )
             ) : col.render ? (
               col.render(row)
             ) : (

@@ -1,0 +1,48 @@
+import prisma from "@/lib/prisma";
+import { toISO } from "./dates";
+import { readPayoffSettings, SETTING_PAYOFF, type DebtRec, type DebtTxnRec, type PayoffSettings } from "./debts";
+
+const nn = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+/** The debts list, the money log and the payoff settings, as plain data for lib/books/debts.ts. */
+export async function loadDebts(): Promise<{ debts: DebtRec[]; txns: DebtTxnRec[]; payoff: PayoffSettings }> {
+  const [debts, txns, payoff] = await Promise.all([
+    prisma.debt.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    prisma.debtTxn.findMany({ orderBy: [{ date: "asc" }, { createdAt: "asc" }] }),
+    prisma.setting.findUnique({ where: { key: SETTING_PAYOFF } }),
+  ]);
+  return {
+    debts: debts.map((d) => ({
+      id: d.id,
+      name: d.name,
+      kind: d.kind,
+      amount: Number(d.amount),
+      paidBefore: Number(d.paidBefore),
+      rate: Number(d.rate),
+      frequency: d.frequency,
+      dueMonth: d.dueMonth,
+      dueDay: d.dueDay,
+      emi: nn(d.emi),
+      limit: nn(d.limit),
+      takenOn: d.takenOn ? toISO(d.takenOn) : null,
+      status: d.status,
+      clearedOn: d.clearedOn ? toISO(d.clearedOn) : null,
+      accountId: d.accountId,
+      notes: d.notes,
+      sortOrder: d.sortOrder,
+    })),
+    txns: txns.map((t, i) => ({
+      id: t.id,
+      date: toISO(t.date),
+      type: t.type,
+      person: t.person,
+      amount: Number(t.amount),
+      debtId: t.debtId,
+      forMonth: t.forMonth,
+      fromFund: t.fromFund,
+      note: t.note,
+      seq: i,
+    })),
+    payoff: readPayoffSettings(payoff?.value),
+  };
+}

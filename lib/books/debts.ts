@@ -1,0 +1,542 @@
+// Family debt tracking - replaces the separate "Debts" workbook.
+// Pure functions only (no database), so they are unit tested like engine.ts.
+//
+//   Debts list        every loan: amount taken, paid back, still owed, interest per year
+//   Money log         money sent to Nana (Sent) and what was paid out of it
+//                     (Interest / Principal / Other); "in hand" = sent - paid
+//   Interest due      when each lender's interest falls due, and whether it was paid
+//   Payoff plan       how long the debts take to clear if the surplus goes to the
+//                     costliest loan first (avalanche)
+
+export const DEBT_KINDS = ["Private loan", "Overdraft", "EMI loan", "Bank loan", "Lent out"] as const;
+export const FREQUENCIES = ["Monthly", "Quarterly", "Half yearly", "Yearly", "EMI", "None"] as const;
+export const TXN_TYPES = ["Sent", "Interest", "Principal", "Other"] as const;
+export const PEOPLE = ["Sunny", "Venny", "Amma", "Nana"] as const;
+export const SETTING_PAYOFF = "debts.payoff";
+
+export type DebtKind = (typeof DEBT_KINDS)[number];
+export type Frequency = (typeof FREQUENCIES)[number];
+export type TxnType = (typeof TXN_TYPES)[number];
+
+export interface DebtRec {
+  id: string;
+  name: string;
+  kind: string;
+  amount: number;
+  paidBefore: number;
+  rate: number;
+  frequency: string;
+  dueMonth: number | null;
+  dueDay: number | null;
+  emi: number | null;
+  limit: number | null;
+  takenOn: string | null;
+  status: string;
+  clearedOn: string | null;
+  accountId: string | null;
+  notes: string | null;
+  sortOrder: number;
+}
+
+export interface DebtTxnRec {
+  id: string;
+  date: string;
+  type: string;
+  person: string | null;
+  amount: number;
+  debtId: string | null;
+  forMonth: string | null;
+  fromFund: boolean;
+  note: string | null;
+  /** For a stable order of entries on the same day. */
+  seq?: number;
+}
+
+const r0 = (n: number) => Math.round(n);
+const mk = (iso: string) => iso.slice(0, 7);
+function addMonths(key: string, n: number): string {
+  const [y, m] = key.split("-").map(Number);
+  const t = y * 12 + (m - 1) + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+}
+function monthsBetween(a: string, b: string): number {
+  const [ya, ma] = a.split("-").map(Number);
+  const [yb, mb] = b.split("-").map(Number);
+  return (yb - ya) * 12 + (mb - ma);
+}
+
+export const isOwed = (d: Pick<DebtRec, "kind">) => d.kind !== "Lent out";
+/** Interest is whatever the bank debits each month (the due here is only an estimate). */
+const BANK_KINDS = ["Overdraft", "Bank loan"];
+
+/** How many times a year interest is paid. */
+export function periodsPerYear(freq: string): number {
+  switch (freq) {
+    case "Monthly":
+    case "EMI":
+      return 12;
+    case "Quarterly":
+      return 4;
+    case "Half yearly":
+      return 2;
+    case "Yearly":
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+// ---------------------------------------------------------------- DEBTS LIST
+
+export interface DebtRow {
+  debt: DebtRec;
+  principalLogged: number;
+  interestPaid: number;
+  paidBack: number;
+  remaining: number;
+  yearlyInterest: number;
+  /** What it costs every month: the EMI, or the interest spread over 12 months. */
+  monthlyCost: number;
+  lastPayment: string | null;
+}
+
+export function principalBy(txns: DebtTxnRec[], beforeISO?: string): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const t of txns) {
+    if (t.type !== "Principal" || !t.debtId) continue;
+    if (beforeISO && t.date >= beforeISO) continue;
+    m.set(t.debtId, (m.get(t.debtId) ?? 0) + t.amount);
+  }
+  return m;
+}
+
+export function computeDebts(debts: DebtRec[], txns: DebtTxnRec[]): DebtRow[] {
+  const principal = principalBy(txns);
+  const interest = new Map<string, number>();
+  const last = new Map<string, string>();
+  for (const t of txns) {
+    if (!t.debtId) continue;
+    if (t.type === "Interest") interest.set(t.debtId, (interest.get(t.debtId) ?? 0) + t.amount);
+    if ((t.type === "Interest" || t.type === "Principal") && (last.get(t.debtId) ?? "") < t.date) last.set(t.debtId, t.date);
+  }
+  return [...debts]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
+    .map((d) => {
+      const principalLogged = principal.get(d.id) ?? 0;
+      const paidBack = d.paidBefore + principalLogged;
+      const remaining = d.amount - paidBack;
+      const owed = d.status === "Cleared" ? 0 : Math.max(0, remaining);
+      const yearlyInterest = owed * d.rate;
+      const monthlyCost = d.status === "Cleared" ? 0 : d.frequency === "EMI" && d.emi ? d.emi : yearlyInterest / 12;
+      return {
+        debt: d,
+        principalLogged,
+        interestPaid: interest.get(d.id) ?? 0,
+        paidBack,
+        remaining,
+        yearlyInterest,
+        monthlyCost,
+        lastPayment: last.get(d.id) ?? null,
+      };
+    });
+}
+
+export interface DebtTotals {
+  owed: number;
+  yearlyInterest: number;
+  monthlyCost: number;
+  byKind: { kind: string; count: number; owed: number; yearlyInterest: number; monthlyCost: number; avgRate: number | null }[];
+  lentOut: number;
+}
+
+export function debtTotals(rows: DebtRow[]): DebtTotals {
+  const active = rows.filter((r) => r.debt.status !== "Cleared");
+  const kinds = new Map<string, DebtTotals["byKind"][number]>();
+  let owed = 0;
+  let yearly = 0;
+  let monthly = 0;
+  let lent = 0;
+  for (const r of active) {
+    const rem = Math.max(0, r.remaining);
+    if (!isOwed(r.debt)) {
+      lent += rem;
+      continue;
+    }
+    owed += rem;
+    yearly += r.yearlyInterest;
+    monthly += r.monthlyCost;
+    const k = kinds.get(r.debt.kind) ?? { kind: r.debt.kind, count: 0, owed: 0, yearlyInterest: 0, monthlyCost: 0, avgRate: null };
+    k.count++;
+    k.owed += rem;
+    k.yearlyInterest += r.yearlyInterest;
+    k.monthlyCost += r.monthlyCost;
+    kinds.set(r.debt.kind, k);
+  }
+  const byKind = DEBT_KINDS.map((k) => kinds.get(k))
+    .filter((k): k is NonNullable<typeof k> => !!k)
+    .map((k) => ({ ...k, avgRate: k.owed ? k.yearlyInterest / k.owed : null }));
+  return { owed, yearlyInterest: yearly, monthlyCost: monthly, byKind, lentOut: lent };
+}
+
+/** Books account id -> still owed on the debts linked to it (cleared debts count 0). */
+export function owedByAccount(rows: DebtRow[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const r of rows) {
+    if (!r.debt.accountId || !isOwed(r.debt)) continue;
+    const owed = r.debt.status === "Cleared" ? 0 : Math.max(0, r.remaining);
+    m.set(r.debt.accountId, (m.get(r.debt.accountId) ?? 0) + owed);
+  }
+  return m;
+}
+
+// ---------------------------------------------------------------- MONEY LOG
+
+export interface FundRow {
+  txn: DebtTxnRec;
+  /** + money in, - money out (0 when paid with other money). */
+  signed: number;
+  balance: number;
+}
+
+/** Sort the log by date (same day: the order it was typed), with the money in hand after each line. */
+export function fundLedger(txns: DebtTxnRec[]): FundRow[] {
+  const sorted = [...txns].sort((a, b) => a.date.localeCompare(b.date) || (a.seq ?? 0) - (b.seq ?? 0));
+  let bal = 0;
+  return sorted.map((t) => {
+    const signed = !t.fromFund ? 0 : t.type === "Sent" ? t.amount : -t.amount;
+    bal += signed;
+    return { txn: t, signed, balance: bal };
+  });
+}
+
+export interface FundMonth {
+  month: string;
+  sentBy: Record<string, number>;
+  sent: number;
+  interest: number;
+  principal: number;
+  other: number;
+  /** Paid with other money (loan money etc.) - not from the money sent. */
+  outside: number;
+  closing: number;
+  interestDue: number;
+}
+
+export function fundByMonth(txns: DebtTxnRec[], dueByMonth: Map<string, number> = new Map()): { months: FundMonth[]; people: string[] } {
+  const ledger = fundLedger(txns);
+  const people = new Set<string>();
+  const map = new Map<string, FundMonth>();
+  for (const { txn: t, balance } of ledger) {
+    const m = mk(t.date);
+    const row =
+      map.get(m) ??
+      ({ month: m, sentBy: {}, sent: 0, interest: 0, principal: 0, other: 0, outside: 0, closing: 0, interestDue: dueByMonth.get(m) ?? 0 } as FundMonth);
+    if (t.type === "Sent") {
+      const who = t.person?.trim() || "Not named";
+      people.add(who);
+      row.sentBy[who] = (row.sentBy[who] ?? 0) + t.amount;
+      row.sent += t.amount;
+    } else if (!t.fromFund) row.outside += t.amount;
+    else if (t.type === "Interest") row.interest += t.amount;
+    else if (t.type === "Principal") row.principal += t.amount;
+    else row.other += t.amount;
+    row.closing = balance;
+    map.set(m, row);
+  }
+  const order = [...PEOPLE.filter((p) => people.has(p)), ...[...people].filter((p) => !(PEOPLE as readonly string[]).includes(p)).sort()];
+  return { months: [...map.values()].sort((a, b) => a.month.localeCompare(b.month)), people: order };
+}
+
+// ---------------------------------------------------------------- INTEREST DUE
+
+/** unlogged: an EMI month with no payment in the log (EMIs are often auto-debited, so not counted as owing). */
+export type DueStatus = "paid" | "part" | "late" | "due" | "upcoming" | "unlogged";
+
+export interface DuePeriod {
+  month: string;
+  /** Day of the month it falls due (null = any time that month). */
+  day: number | null;
+  due: number;
+  paid: number;
+  status: DueStatus;
+}
+
+export interface DebtDue {
+  debt: DebtRec;
+  periods: DuePeriod[];
+  /** Interest paid beyond the dues worked out (paid ahead, or for older years). */
+  extra: number;
+}
+
+/** The months a debt's interest falls due between `from` and `to` (YYYY-MM, inclusive). */
+export function dueMonthsOf(d: DebtRec, from: string, to: string): string[] {
+  const p = periodsPerYear(d.frequency);
+  if (!p || !isOwed(d)) return [];
+  const step = 12 / p;
+  let start = from;
+  if (d.takenOn) {
+    const first = addMonths(mk(d.takenOn), step);
+    if (first > start) start = first;
+  }
+  let end = to;
+  if (d.status === "Cleared") {
+    if (!d.clearedOn) return [];
+    if (mk(d.clearedOn) < end) end = mk(d.clearedOn);
+  }
+  const out: string[] = [];
+  for (let m = start; m <= end; m = addMonths(m, 1)) {
+    if (step === 1) out.push(m);
+    else {
+      const month = Number(m.slice(5, 7));
+      const anchor = d.dueMonth ?? (d.takenOn ? Number(d.takenOn.slice(5, 7)) : 4);
+      if ((((month - anchor) % step) + step) % step === 0) out.push(m);
+    }
+  }
+  return out;
+}
+
+/**
+ * Interest due per debt per month, and how much of it is paid.
+ * The amount due is worked out on what was still owed at the start of that month.
+ * Interest payments are matched to dues like the Receivables page matches bills: a payment
+ * with "For month" set goes to that month; the rest clear the oldest unpaid month first.
+ */
+export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: string; to: string; today: string }): DebtDue[] {
+  const horizon = addMonths(mk(opts.today), 36) > opts.to ? addMonths(mk(opts.today), 36) : opts.to;
+  const byDebt = new Map<string, DebtTxnRec[]>();
+  for (const t of txns) if (t.debtId) byDebt.set(t.debtId, [...(byDebt.get(t.debtId) ?? []), t]);
+  const todayM = mk(opts.today);
+  const todayD = Number(opts.today.slice(8, 10));
+  // payments are matched from the start of the log, whatever range is shown
+  const logStart = txns.reduce((m, t) => (mk(t.date) < m ? mk(t.date) : m), opts.from);
+  const out: DebtDue[] = [];
+  for (const d of [...debts].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))) {
+    const months = dueMonthsOf(d, logStart, horizon);
+    if (!months.length) continue;
+    const own = (byDebt.get(d.id) ?? []).sort((a, b) => a.date.localeCompare(b.date));
+    const p = periodsPerYear(d.frequency);
+    const periods: DuePeriod[] = months.map((m) => {
+      let due: number;
+      if (d.frequency === "EMI") due = d.emi ?? 0;
+      else {
+        const before = own.filter((t) => t.type === "Principal" && t.date < `${m}-01`).reduce((s, t) => s + t.amount, 0);
+        const owed = Math.max(0, d.amount - d.paidBefore - before);
+        due = r0((owed * d.rate) / p);
+      }
+      return { month: m, day: d.dueDay, due, paid: 0, status: "upcoming" };
+    });
+    const at = new Map(periods.map((x, i) => [x.month, i]));
+    let extra = 0;
+    const loose: number[] = [];
+    // banks charge their own figure each month: a payment in (or for) the month pays that month
+    const bank = BANK_KINDS.includes(d.kind);
+    for (const t of own) {
+      if (t.type !== "Interest") continue;
+      if (bank) {
+        const i = at.get(t.forMonth ?? mk(t.date));
+        if (i === undefined) extra += t.amount;
+        else periods[i].paid += t.amount;
+        continue;
+      }
+      const i = t.forMonth ? at.get(t.forMonth) : undefined;
+      if (i === undefined) {
+        loose.push(t.amount);
+        continue;
+      }
+      const room = Math.max(0, periods[i].due - periods[i].paid);
+      periods[i].paid += Math.min(room, t.amount);
+      if (t.amount > room) loose.push(t.amount - room);
+    }
+    let cur = 0;
+    for (let amt of loose) {
+      while (amt > 0.5 && cur < periods.length) {
+        const room = periods[cur].due - periods[cur].paid;
+        if (room <= 0.5) {
+          cur++;
+          continue;
+        }
+        const take = Math.min(room, amt);
+        periods[cur].paid += take;
+        amt -= take;
+      }
+      if (amt > 0.5) extra += amt;
+    }
+    for (const x of periods) {
+      x.paid = r0(x.paid);
+      x.status =
+        x.due > 0 && (x.paid >= x.due - 1 || (bank && x.paid > 0))
+          ? "paid"
+          : x.month < todayM || (x.month === todayM && x.day !== null && todayD > x.day)
+            ? x.paid > 0
+              ? "part"
+              : "late"
+            : x.paid > 0
+              ? "part"
+              : x.month === todayM
+                ? "due"
+                : "upcoming";
+      if (x.due === 0) x.status = "paid";
+      if (d.frequency === "EMI" && x.paid === 0 && x.status === "late") x.status = "unlogged";
+    }
+    out.push({ debt: d, periods: periods.filter((x) => x.month >= opts.from && x.month <= opts.to), extra: r0(extra) });
+  }
+  return out;
+}
+
+export function dueTotalsByMonth(rows: DebtDue[]): Map<string, { due: number; paid: number; late: number }> {
+  const m = new Map<string, { due: number; paid: number; late: number }>();
+  for (const r of rows)
+    for (const p of r.periods) {
+      const t = m.get(p.month) ?? { due: 0, paid: 0, late: 0 };
+      t.due += p.due;
+      t.paid += p.paid;
+      if (p.status === "late" || p.status === "part") t.late += Math.max(0, p.due - p.paid);
+      m.set(p.month, t);
+    }
+  return m;
+}
+
+// ---------------------------------------------------------------- PAYOFF PLAN
+
+export interface PayoffSettings {
+  incomes: { label: string; monthly: number }[];
+  /** Other monthly amounts to compare ("what if we could put in 10 lakh a month"). */
+  scenarios: number[];
+  includeOverdrafts: boolean;
+}
+
+export const DEFAULT_PAYOFF: PayoffSettings = {
+  incomes: [
+    { label: "Sunny (USA) - after tax and expenses", monthly: 396034 },
+    { label: "Venny (India) - after tax and expenses", monthly: 305017 },
+    { label: "House expenses (Nana)", monthly: -40000 },
+  ],
+  scenarios: [850000, 1050000, 1300000],
+  includeOverdrafts: true,
+};
+
+export function readPayoffSettings(raw: string | null | undefined): PayoffSettings {
+  if (!raw) return DEFAULT_PAYOFF;
+  try {
+    const v = JSON.parse(raw) as Partial<PayoffSettings>;
+    return {
+      incomes: Array.isArray(v.incomes)
+        ? v.incomes.filter((i) => i && typeof i.label === "string" && Number.isFinite(i.monthly)).map((i) => ({ label: i.label, monthly: i.monthly }))
+        : DEFAULT_PAYOFF.incomes,
+      scenarios: Array.isArray(v.scenarios) ? v.scenarios.filter((n) => Number.isFinite(n) && n > 0) : DEFAULT_PAYOFF.scenarios,
+      includeOverdrafts: v.includeOverdrafts !== false,
+    };
+  } catch {
+    return DEFAULT_PAYOFF;
+  }
+}
+
+export interface PayoffDebt {
+  id: string;
+  name: string;
+  kind: string;
+  balance: number;
+  rate: number;
+  emi: number | null;
+}
+
+export interface PayoffResult {
+  available: number;
+  /** Interest + EMIs in the first month: what must be paid just to stand still. */
+  minimum: number;
+  surplus: number;
+  /** null = never clears (not enough money, or more than 40 years). */
+  months: number | null;
+  totalInterest: number;
+  cleared: { id: string; name: string; month: number | null }[];
+  years: { year: number; owedEnd: number; interest: number; principal: number }[];
+}
+
+/** Costliest first; same rate: the smaller balance first (it frees its interest sooner). */
+export function avalancheOrder<T extends { rate: number; balance: number; name: string }>(debts: T[]): T[] {
+  return [...debts].sort((a, b) => b.rate - a.rate || a.balance - b.balance || a.name.localeCompare(b.name));
+}
+
+/**
+ * Month by month: interest is added, EMIs and interest are paid, and whatever is left of the
+ * monthly money goes to the costliest loan's principal. When a loan clears, its interest is
+ * freed for the next one.
+ */
+export function simulatePayoff(input: PayoffDebt[], available: number, maxMonths = 480): PayoffResult {
+  const debts = avalancheOrder(input.filter((d) => d.balance > 0.5)).map((d) => ({ ...d, bal: d.balance, clear: null as number | null }));
+  const firstMin = debts.reduce((s, d) => s + (d.emi ? Math.min(d.emi, d.bal * (1 + d.rate / 12)) : (d.bal * d.rate) / 12), 0);
+  const result: PayoffResult = {
+    available,
+    minimum: firstMin,
+    surplus: available - firstMin,
+    months: null,
+    totalInterest: 0,
+    cleared: [],
+    years: [],
+  };
+  if (!debts.length) {
+    result.months = 0;
+    return result;
+  }
+  let yearInterest = 0;
+  let yearPrincipal = 0;
+  let month = 0;
+  let stuck = false;
+  while (month < maxMonths && debts.some((d) => d.bal > 0.5)) {
+    month++;
+    let money = available;
+    // interest + minimum payments
+    for (const d of debts) {
+      if (d.bal <= 0.5) continue;
+      const interest = (d.bal * d.rate) / 12;
+      const minPay = d.emi ? Math.min(d.emi, d.bal + interest) : interest;
+      d.bal += interest - minPay;
+      money -= minPay;
+      yearInterest += interest;
+      yearPrincipal += minPay - interest;
+      result.totalInterest += interest;
+    }
+    if (money < 0) {
+      stuck = true;
+      break;
+    }
+    // the rest to the costliest loan
+    for (const d of debts) {
+      if (money <= 0) break;
+      if (d.bal <= 0.5) continue;
+      const pay = Math.min(money, d.bal);
+      d.bal -= pay;
+      money -= pay;
+      yearPrincipal += pay;
+    }
+    for (const d of debts) if (d.bal <= 0.5 && d.clear === null) d.clear = month;
+    if (month % 12 === 0 || debts.every((d) => d.bal <= 0.5)) {
+      result.years.push({
+        year: Math.ceil(month / 12),
+        owedEnd: debts.reduce((s, d) => s + Math.max(0, d.bal), 0),
+        interest: yearInterest,
+        principal: yearPrincipal,
+      });
+      yearInterest = 0;
+      yearPrincipal = 0;
+    }
+  }
+  result.months = !stuck && debts.every((d) => d.bal <= 0.5) ? month : null;
+  result.cleared = debts.map((d) => ({ id: d.id, name: d.name, month: d.clear }));
+  return result;
+}
+
+/** "Mar 2029" for a month counted from now (1 = next month). */
+export function monthAfter(todayISO: string, n: number): string {
+  return addMonths(mk(todayISO), n);
+}
+
+export function fmtDuration(months: number | null): string {
+  if (months === null) return "Never at this amount";
+  if (months === 0) return "Nothing owed";
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return [y ? `${y} yr` : "", m ? `${m} mo` : ""].filter(Boolean).join(" ");
+}
+
+export { monthsBetween };

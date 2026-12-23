@@ -31,9 +31,9 @@ const NEEDS_BILL = ["Credit Sale", "Sale Against Advance"];
 const NEEDS_BATCH = ["Mill / Polishing Charge"];
 const NEEDS_PARTY = ["Interest Paid"];
 
-type Raw = string | number | boolean | Date | null;
+export type Raw = string | number | boolean | Date | null;
 
-function raw(cell: ExcelJS.Cell): Raw {
+export function raw(cell: ExcelJS.Cell): Raw {
   const v = cell.value as unknown;
   if (v === null || v === undefined) return null;
   if (v instanceof Date) return v;

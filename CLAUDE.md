@@ -42,6 +42,19 @@
 - Processing cost of a batch = expense lines whose Bill/Batch No equals the batch no.
 - Receivables: every debit to a customer is a bill; payments clear the oldest bill first (FIFO).
 
+## Family debts (Debts tab)
+- Replaces the separate "Debts.xlsx" workbook (also gitignored). Tables `book_debts` (Debt) and `book_debt_txns`
+  (DebtTxn, the money log); payoff incomes in Setting `debts.payoff`. Calculations: `lib/books/debts.ts` (pure, tested).
+- Still owed = amount - paidBefore - Principal lines in the log. Money in hand = Sent - (Interest + Principal + Other)
+  for lines with fromFund = true.
+- Interest due: dues from frequency + due month, on what was owed at the start of that month; interest lines clear the
+  oldest due first (or `forMonth`). Overdraft / Bank loan: any payment in the month pays it (the bank's figure).
+  EMI months with nothing logged are "unlogged", not owing.
+- Loans page (`/loans`, "Check against books") compares lender balances with the debts linked by `Debt.accountId`.
+  `Account.debtsSheetBalance` is no longer used (kept in the DB).
+- `npm run import:debts -- "Debts.xlsx"` - dry run; `--replace` wipes and reloads only the debt tables.
+  Run it after `import:excel --replace` (that one deletes accounts, which unlinks debts).
+
 ## Commands
 - `npm test` - engine tests + parity test against the workbook (skipped if the .xlsx is absent;
   override path with `BOOKS_XLSX`).

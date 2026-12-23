@@ -120,11 +120,35 @@ export default function HelpPage() {
           </li>
         </ul>
 
+        <H>Family debts (the Debts tab)</H>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            <b>Debts list</b>: every loan - private lenders, the SBI overdrafts, EMI loans, ECLGS - with the rate, how often interest is paid
+            and the month it falls due. Still owed = amount taken - principal paid. Money lent to others is kept at the bottom, not counted.
+          </li>
+          <li>
+            <b>Money sent &amp; paid</b>: the log. When Sunny, Venny or Amma send money to Nana, add a <b>Sent</b> line. When Nana pays
+            interest or a loan back, add an <b>Interest</b> or <b>Principal</b> line and pick the loan. <b>Money in hand</b> = everything sent
+            - everything paid. If a payment was made with other money (loan money, business cash), untick <b>From money sent</b>.
+          </li>
+          <li>
+            <b>Interest due</b>: a calendar of whose interest falls due each month, green when paid, red when not. Payments clear the oldest
+            month first; to pay a particular month, fill <b>For month</b>.
+          </li>
+          <li>
+            <b>Payoff plan</b>: type what can go to the debts each month. It shows what must be paid just to stand still, what is left for
+            principal, the order to clear the loans (highest rate first) and when you would be debt-free - with &quot;what if&quot; amounts.
+          </li>
+          <li>
+            <b>Check against books</b>: compares each lender in the Daybook with the Debts list, so a missed entry on either side shows up.
+          </li>
+        </ul>
+
         <H>Setting up and backups</H>
         <ul className="list-disc space-y-1 pl-5">
           <li>
             <b>Masters</b>: opening balances (Dr = you hold it / they owe you, Cr = you owe it), Credit Days for customers, interest rates for
-            lenders and the Debts sheet figure for each lender.
+            lenders.
           </li>
           <li>
             <b>Stock</b>: opening quantity and rate for each commodity, and Other Loss after a physical count.

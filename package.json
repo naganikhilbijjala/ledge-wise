@@ -12,6 +12,7 @@
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
     "import:excel": "tsx scripts/import-excel.ts",
+    "import:debts": "tsx scripts/import-debts.ts",
     "create-user": "tsx scripts/create-user.ts",
     "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest --config vitest.config.ts"

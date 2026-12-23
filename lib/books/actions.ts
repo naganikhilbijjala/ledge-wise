@@ -8,6 +8,7 @@ import prisma from "@/lib/prisma";
 import { authOptions, liveUser } from "@/lib/auth";
 import { GROUPS, SETTING_GST_ACCOUNT } from "./constants";
 import { isValidISO } from "./dates";
+import { DEBT_KINDS, FREQUENCIES, readPayoffSettings, SETTING_PAYOFF, TXN_TYPES, type PayoffSettings } from "./debts";
 
 export type Result<T = { id: string }> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -448,5 +449,150 @@ export async function deleteUser(id: string): Promise<Result> {
     await audit(admin, "delete", "user", u.id, `Deleted login ${u.username}${u.email ? ` (${u.email})` : ""}`, before);
     revalidatePath("/settings");
     return { id };
+  });
+}
+
+// ---------------------------------------------------------------- Debts (family debt tracking)
+
+export interface DebtInput {
+  id?: string | null;
+  name: string;
+  kind: string;
+  amount: number | null;
+  paidBefore: number | null;
+  rate: number | null;
+  frequency: string;
+  dueMonth: number | null;
+  dueDay: number | null;
+  emi: number | null;
+  limit: number | null;
+  takenOn: string | null;
+  status: string;
+  clearedOn: string | null;
+  accountId: string | null;
+  notes: string | null;
+}
+
+export async function saveDebt(input: DebtInput): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const name = clean(input.name);
+    if (!name) throw new Error("Enter the lender's name");
+    if (!(DEBT_KINDS as readonly string[]).includes(input.kind)) throw new Error("Pick what kind of loan it is");
+    if (!(FREQUENCIES as readonly string[]).includes(input.frequency)) throw new Error("Pick how often interest is paid");
+    for (const d of [input.takenOn, input.clearedOn]) if (d && !isValidISO(d)) throw new Error("Enter a valid date");
+    const month = finite(input.dueMonth);
+    const day = finite(input.dueDay);
+    if (month !== null && (month < 1 || month > 12)) throw new Error("Due month must be 1 to 12");
+    if (day !== null && (day < 1 || day > 31)) throw new Error("Due day must be 1 to 31");
+    const data = {
+      name,
+      kind: input.kind,
+      amount: finite(input.amount) ?? 0,
+      paidBefore: finite(input.paidBefore) ?? 0,
+      rate: finite(input.rate) ?? 0,
+      frequency: input.frequency,
+      dueMonth: month === null ? null : Math.round(month),
+      dueDay: day === null ? null : Math.round(day),
+      emi: finite(input.emi),
+      limit: finite(input.limit),
+      takenOn: input.takenOn ? new Date(input.takenOn) : null,
+      status: input.status === "Cleared" ? "Cleared" : "Active",
+      clearedOn: input.clearedOn ? new Date(input.clearedOn) : null,
+      accountId: input.accountId || null,
+      notes: clean(input.notes),
+    };
+    if (input.id) {
+      const before = await prisma.debt.findUniqueOrThrow({ where: { id: input.id } });
+      const d = await prisma.debt.update({ where: { id: input.id }, data });
+      await audit(user, "update", "debt", d.id, `Changed debt ${d.name}`, before, d);
+      revalidateAll();
+      return { id: d.id };
+    }
+    const max = await prisma.debt.aggregate({ _max: { sortOrder: true } });
+    const d = await prisma.debt.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
+    await audit(user, "create", "debt", d.id, `Added debt ${d.name}`, undefined, d);
+    revalidateAll();
+    return { id: d.id };
+  });
+}
+
+export async function deleteDebt(id: string): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const used = await prisma.debtTxn.count({ where: { debtId: id } });
+    if (used) throw new Error(`${used} payment(s) in the money log name this loan - set Status to Cleared instead`);
+    const before = await prisma.debt.delete({ where: { id } });
+    await audit(user, "delete", "debt", id, `Deleted debt ${before.name}`, before);
+    revalidateAll();
+    return { id };
+  });
+}
+
+export interface DebtTxnInput {
+  id?: string | null;
+  date: string | null;
+  type: string;
+  person: string | null;
+  amount: number | null;
+  debtId: string | null;
+  forMonth: string | null;
+  fromFund: boolean;
+  note: string | null;
+}
+
+export async function saveDebtTxn(input: DebtTxnInput): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    if (!input.date || !isValidISO(input.date)) throw new Error("Enter the date");
+    if (!(TXN_TYPES as readonly string[]).includes(input.type)) throw new Error("Pick the type: Sent, Interest, Principal or Other");
+    const amount = finite(input.amount);
+    if (!amount || amount <= 0) throw new Error("Enter the amount (always positive - the type says which way it went)");
+    if (input.type === "Principal" && !input.debtId) throw new Error("Pick which loan the principal was paid to");
+    if (input.forMonth && !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.forMonth)) throw new Error("For month must look like 2026-05");
+    const data = {
+      date: new Date(input.date),
+      type: input.type,
+      person: clean(input.person),
+      amount,
+      debtId: input.type === "Sent" ? null : input.debtId || null,
+      forMonth: input.type === "Interest" ? input.forMonth || null : null,
+      fromFund: input.type === "Sent" ? true : input.fromFund !== false,
+      note: clean(input.note),
+    };
+    const label = `${input.type} ${amount} on ${input.date}`;
+    if (input.id) {
+      const before = await prisma.debtTxn.findUniqueOrThrow({ where: { id: input.id } });
+      const t = await prisma.debtTxn.update({ where: { id: input.id }, data });
+      await audit(user, "update", "debtTxn", t.id, `Changed money log: ${label}`, before, t);
+      revalidateAll();
+      return { id: t.id };
+    }
+    const t = await prisma.debtTxn.create({ data });
+    await audit(user, "create", "debtTxn", t.id, `Added to money log: ${label}`, undefined, t);
+    revalidateAll();
+    return { id: t.id };
+  });
+}
+
+export async function deleteDebtTxn(id: string): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const before = await prisma.debtTxn.delete({ where: { id } });
+    await audit(user, "delete", "debtTxn", id, `Deleted from money log: ${before.type} ${before.amount}`, before);
+    revalidateAll();
+    return { id };
+  });
+}
+
+export async function savePayoffSettings(input: PayoffSettings): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const value = JSON.stringify(readPayoffSettings(JSON.stringify(input)));
+    const before = await prisma.setting.findUnique({ where: { key: SETTING_PAYOFF } });
+    await prisma.setting.upsert({ where: { key: SETTING_PAYOFF }, create: { key: SETTING_PAYOFF, value }, update: { value } });
+    await audit(user, before ? "update" : "create", "setting", SETTING_PAYOFF, "Changed the payoff plan money", before?.value, value);
+    revalidateAll();
+    return { id: SETTING_PAYOFF };
   });
 }

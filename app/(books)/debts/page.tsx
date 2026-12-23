@@ -1,0 +1,86 @@
+import prisma from "@/lib/prisma";
+import { DebtsTabs } from "@/components/debts-tabs";
+import { loadDebts } from "@/lib/books/debts-load";
+import { computeDebts, debtTotals, fundLedger, interestDue } from "@/lib/books/debts";
+import { todayIST } from "@/lib/books/dates";
+import { fmtMoney, fmtPct } from "@/lib/books/format";
+import { DebtsSheet, type DebtRowUI } from "./debts-sheet";
+
+export const dynamic = "force-dynamic";
+
+export default async function DebtsPage() {
+  const [{ debts, txns }, accounts] = await Promise.all([
+    loadDebts(),
+    prisma.account.findMany({
+      where: { group: { in: ["Lender", "Bank", "Borrower", "Capital / Loan"] } },
+      select: { id: true, name: true, group: true },
+      orderBy: [{ group: "asc" }, { name: "asc" }],
+    }),
+  ]);
+  const today = todayIST();
+  const rows = computeDebts(debts, txns);
+  const tot = debtTotals(rows);
+  const ledger = fundLedger(txns);
+  const inHand = ledger.length ? ledger[ledger.length - 1].balance : 0;
+  const month = today.slice(0, 7);
+  const dueNow = interestDue(debts, txns, { from: month, to: month, today });
+  const thisMonth = dueNow.reduce((s, d) => s + d.periods.reduce((a, p) => a + Math.max(0, p.due - p.paid), 0), 0);
+
+  const ui: DebtRowUI[] = rows.map((r) => ({
+    key: r.debt.id,
+    id: r.debt.id,
+    name: r.debt.name,
+    kind: r.debt.kind,
+    amount: r.debt.amount,
+    paidBefore: r.debt.paidBefore,
+    rate: r.debt.rate,
+    frequency: r.debt.frequency,
+    dueMonth: r.debt.dueMonth,
+    dueDay: r.debt.dueDay,
+    emi: r.debt.emi,
+    limit: r.debt.limit,
+    takenOn: r.debt.takenOn,
+    status: r.debt.status,
+    clearedOn: r.debt.clearedOn,
+    accountId: r.debt.accountId,
+    notes: r.debt.notes,
+    principalLogged: r.principalLogged,
+    interestPaid: r.interestPaid,
+    lastPayment: r.lastPayment,
+  }));
+
+  const card = (label: string, value: string, sub?: string, cls = "") => (
+    <div className={`rounded border border-gray-200 bg-white px-3 py-2 ${cls}`}>
+      <div className="text-xs text-gray-500">{label}</div>
+      <div className="text-lg font-semibold">{value}</div>
+      {sub && <div className="text-xs text-gray-500">{sub}</div>}
+    </div>
+  );
+
+  return (
+    <div className="flex h-full flex-col">
+      <DebtsTabs active="/debts" />
+      <div className="grid grid-cols-2 gap-2 px-3 pt-3 md:grid-cols-5">
+        {card("Total still owed", fmtMoney(tot.owed, { decimals: 0 }), `${rows.filter((r) => r.debt.status !== "Cleared" && r.debt.kind !== "Lent out").length} loans`)}
+        {card("Interest per year", fmtMoney(tot.yearlyInterest, { decimals: 0 }), tot.owed ? `average ${fmtPct(tot.yearlyInterest / tot.owed, 2)}` : undefined)}
+        {card("Every month (interest + EMIs)", fmtMoney(tot.monthlyCost, { decimals: 0 }))}
+        {card("Interest still to pay this month", fmtMoney(thisMonth, { decimals: 0 }), "see Interest due", thisMonth > 0 ? "border-amber-300" : "")}
+        {card("Money in hand with Nana", fmtMoney(inHand, { decimals: 0 }), "sent minus paid out", inHand < 0 ? "border-red-300 text-red-700" : "")}
+      </div>
+      <div className="flex flex-wrap gap-x-5 gap-y-1 px-3 pt-2 text-xs text-gray-600">
+        {tot.byKind.map((k) => (
+          <span key={k.kind}>
+            <b>{k.kind}</b> ({k.count}): {fmtMoney(k.owed, { decimals: 0 })}
+            {k.avgRate !== null && ` @ ${fmtPct(k.avgRate, 2)}`} = {fmtMoney(k.yearlyInterest, { decimals: 0 })}/yr
+          </span>
+        ))}
+        {tot.lentOut > 0 && (
+          <span>
+            <b>Lent to others</b>: {fmtMoney(tot.lentOut, { decimals: 0 })} (not counted above)
+          </span>
+        )}
+      </div>
+      <DebtsSheet rows={ui} accounts={accounts} />
+    </div>
+  );
+}

@@ -55,6 +55,7 @@ model Account {
   entriesTo    Entry[] @relation("EntryTo")
   entriesParty Entry[] @relation("EntryParty")
   batches      Batch[]
+  debts        Debt[]
 
   @@map("book_accounts")
 }
@@ -178,4 +179,69 @@ model AuditLog {
   @@index([at])
   @@index([entity, entityId])
   @@map("book_audit_log")
+}
+
+// ---------------------------------------------------------------- DEBTS (family debt tracking)
+// Replaces the separate "Debts" workbook: every loan the family owes, the money the sons send
+// to Nana, and what is paid out of it. Calculations are in lib/books/debts.ts.
+
+// One loan: a private lender, a bank overdraft, an EMI loan, or money lent to someone else.
+model Debt {
+  id         String    @id @default(cuid())
+  name       String    @unique
+  kind       String // DEBT_KINDS in lib/books/debts.ts
+  /// Amount taken (for an overdraft: the amount drawn).
+  amount     Decimal   @default(0) @db.Decimal(15, 2)
+  /// Principal paid back that is not in the payments log (older payments).
+  paidBefore Decimal   @default(0) @db.Decimal(15, 2)
+  /// Yearly interest rate as a fraction (0.15 = 15%).
+  rate       Decimal   @default(0) @db.Decimal(8, 5)
+  /// Monthly | Quarterly | Half yearly | Yearly | EMI | None
+  frequency  String    @default("Yearly")
+  /// First month interest falls due (1-12) and the day of that month.
+  dueMonth   Int?
+  dueDay     Int?
+  emi        Decimal?  @db.Decimal(15, 2)
+  /// Overdraft sanctioned limit.
+  limit      Decimal?  @db.Decimal(15, 2)
+  takenOn    DateTime? @db.Date
+  /// Active | Cleared
+  status     String    @default("Active")
+  clearedOn  DateTime? @db.Date
+  /// The lender / bank account in the books, for the Loans check.
+  accountId  String?
+  notes      String?
+  sortOrder  Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  account  Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  payments DebtTxn[]
+
+  @@map("book_debts")
+}
+
+// The money log: money sent to Nana for the debts, and every interest / principal payment.
+model DebtTxn {
+  id        String   @id @default(cuid())
+  date      DateTime @db.Date
+  /// Sent | Interest | Principal | Other
+  type      String
+  /// Who sent it, or who paid it (Sunny, Venny, Amma, Nana...).
+  person    String?
+  amount    Decimal  @db.Decimal(15, 2)
+  debtId    String?
+  /// Interest only: the month it is for (YYYY-MM). Blank = oldest unpaid month.
+  forMonth  String?
+  /// false = paid with other money (loan money, business), so it does not touch the money in hand.
+  fromFund  Boolean  @default(true)
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  debt Debt? @relation(fields: [debtId], references: [id], onDelete: Restrict)
+
+  @@index([date])
+  @@index([debtId])
+  @@map("book_debt_txns")
 }

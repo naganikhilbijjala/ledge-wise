@@ -2,6 +2,8 @@ import Link from "next/link";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/shell";
 import { loadIndex } from "@/lib/books/load";
+import { loadDebts } from "@/lib/books/debts-load";
+import { computeDebts, debtTotals, fundLedger, interestDue, owedByAccount } from "@/lib/books/debts";
 import { computeBalances, computeDashboard, computeLoans, computeReceivables, computeStock } from "@/lib/books/engine";
 import { fmtDate, isValidISO, monthEnd, monthKey, todayIST } from "@/lib/books/dates";
 import { fmtMoney, fmtPct, fmtQty } from "@/lib/books/format";
@@ -41,7 +43,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const balances = computeBalances(ix);
   const stock = computeStock(ix);
   const bills = computeReceivables(ix, today);
-  const loans = computeLoans(ix, balances);
+  const { debts, txns } = await loadDebts();
+  const debtRows = computeDebts(debts, txns);
+  const debtTot = debtTotals(debtRows);
+  const loans = computeLoans(ix, balances, owedByAccount(debtRows));
+  const ledger = fundLedger(txns);
+  const inHand = ledger.length ? ledger[ledger.length - 1].balance : 0;
+  const nowMonth = monthKey(today);
+  const dueLeft = interestDue(debts, txns, { from: nowMonth, to: nowMonth, today }).reduce(
+    (s, r) => s + r.periods.reduce((a, p) => a + Math.max(0, p.due - p.paid), 0),
+    0,
+  );
   const d = computeDashboard(ix, { from, to }, today, { balances, stock, bills, loans });
   const m = (n: number) => fmtMoney(n, { decimals: 0 });
 
@@ -169,7 +181,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <Line label="Fastest bill so far (days)" value={d.collection.fastest === null ? "-" : String(d.collection.fastest)} />
             <Line label="Bills counted (fully paid)" value={String(d.collection.count)} />
           </Box>
-          <Box title="Yearly interest burden">
+          <Box title="Family debts (Debts list)">
+            <Line label="Total still owed (all loans + bank)" value={m(debtTot.owed)} tone="red" href="/debts" />
+            <Line label="Interest per year" value={m(debtTot.yearlyInterest)} href="/debts" />
+            <Line label="Every month (interest + EMIs)" value={m(debtTot.monthlyCost)} href="/debts/payoff" />
+            <Line label="Interest still to pay this month" value={m(dueLeft)} tone={dueLeft ? "red" : undefined} href="/debts/interest" />
+            <Line label="Money in hand with Nana" value={m(inHand)} tone={inHand < 0 ? "red" : "green"} href="/debts/money" />
+          </Box>
+          <Box title="Yearly interest burden (books)">
             <Line label="Interest per year on what is owed" value={m(d.yearlyInterest)} tone="red" href="/loans" />
             <Line label="Which is per month" value={m(d.yearlyInterest / 12)} />
           </Box>

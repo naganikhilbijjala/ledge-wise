@@ -162,18 +162,6 @@ export function MastersSheet({ rows, totalOpening, gstAccountId }: { rows: Accou
         },
       },
       {
-        key: "debts",
-        header: "Debts sheet",
-        title: "Lenders only: what your separate Debts sheet says is still owed. Compared on the Loans page.",
-        width: 110,
-        kind: "number",
-        align: "right",
-        readOnly: (r) => r.group !== "Lender",
-        text: (r) => (r.group === "Lender" ? fmtMoney(r.debtsSheetBalance, { decimals: 0 }) : ""),
-        editText: (r) => (r.debtsSheetBalance === null ? "" : String(r.debtsSheetBalance)),
-        parse: num((r, n) => ({ ...r, debtsSheetBalance: n }), "Debts sheet figure"),
-      },
-      {
         key: "finance",
         header: "Finance cost",
         title: "Expense accounts for interest - shown under FINANCE COST in the P&L, not operating expenses.",
