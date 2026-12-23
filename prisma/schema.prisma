@@ -16,10 +16,14 @@ datasource db {
 model User {
   id           String   @id @default(cuid())
   username     String   @unique
-  passwordHash String
+  /// Google sign-in: only a login whose email matches the Google account may sign in with Google.
+  email        String?  @unique
+  /// null = no password (signs in with Google only)
+  passwordHash String?
   name         String
   isAdmin      Boolean  @default(false)
   isActive     Boolean  @default(true)
+  lastLoginAt  DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

@@ -5,7 +5,7 @@ import { getServerSession } from "next-auth";
 import { hash } from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
-import { authOptions } from "@/lib/auth";
+import { authOptions, liveUser } from "@/lib/auth";
 import { GROUPS, SETTING_GST_ACCOUNT } from "./constants";
 import { isValidISO } from "./dates";
 
@@ -13,9 +13,11 @@ export type Result<T = { id: string }> = { ok: true; data: T } | { ok: false; er
 
 async function requireUser(admin = false) {
   const session = await getServerSession(authOptions);
-  if (!session?.user?.id) throw new Error("Please sign in again");
-  if (admin && !session.user.isAdmin) throw new Error("Only an admin can do this");
-  return { id: session.user.id, name: session.user.name ?? session.user.username };
+  // read the login fresh: switched-off people lose access immediately
+  const user = await liveUser(session?.user?.id);
+  if (!user) throw new Error("Please sign in again");
+  if (admin && !user.isAdmin) throw new Error("Only an admin can do this");
+  return { id: user.id, name: user.name || user.username };
 }
 
 async function audit(
@@ -370,22 +372,43 @@ export async function setGstAccount(accountId: string): Promise<Result> {
   });
 }
 
-export async function createUser(input: { username: string; name: string; password: string; isAdmin: boolean }): Promise<Result> {
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const cleanEmail = (e: string | null | undefined) => {
+  const v = (e ?? "").trim().toLowerCase();
+  if (!v) return null;
+  if (!EMAIL.test(v)) throw new Error(`"${v}" is not an email address`);
+  return v;
+};
+
+/** Add a login: a password, a Google email, or both. */
+export async function createUser(input: { username: string; name: string; email?: string; password?: string; isAdmin: boolean }): Promise<Result> {
   return run(async () => {
     const admin = await requireUser(true);
-    const username = clean(input.username)?.toLowerCase();
-    if (!username) throw new Error("Enter a username");
-    if ((input.password ?? "").length < 6) throw new Error("Password must be at least 6 characters");
+    const email = cleanEmail(input.email);
+    const username = clean(input.username)?.toLowerCase() ?? email?.split("@")[0];
+    if (!username) throw new Error("Enter a username or an email");
+    const password = input.password ?? "";
+    if (!email && !password) throw new Error("Give a password, or a Google email to sign in with");
+    if (password && password.length < 6) throw new Error("Password must be at least 6 characters");
     const u = await prisma.user.create({
-      data: { username, name: clean(input.name) ?? username, passwordHash: await hash(input.password, 12), isAdmin: !!input.isAdmin },
+      data: {
+        username,
+        email,
+        name: clean(input.name) ?? username,
+        passwordHash: password ? await hash(password, 12) : null,
+        isAdmin: !!input.isAdmin,
+      },
     });
-    await audit(admin, "create", "user", u.id, `Added user ${u.username}`);
+    await audit(admin, "create", "user", u.id, `Added login ${u.username}${email ? ` (${email})` : ""}`);
     revalidatePath("/settings");
     return { id: u.id };
   });
 }
 
-export async function updateUser(id: string, input: { isActive?: boolean; isAdmin?: boolean; password?: string }): Promise<Result> {
+export async function updateUser(
+  id: string,
+  input: { isActive?: boolean; isAdmin?: boolean; password?: string; email?: string | null },
+): Promise<Result> {
   return run(async () => {
     const admin = await requireUser(true);
     if (id === admin.id && (input.isActive === false || input.isAdmin === false))
@@ -397,9 +420,11 @@ export async function updateUser(id: string, input: { isActive?: boolean; isAdmi
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         ...(input.isAdmin !== undefined ? { isAdmin: input.isAdmin } : {}),
         ...(input.password ? { passwordHash: await hash(input.password, 12) } : {}),
+        ...(input.email !== undefined ? { email: cleanEmail(input.email) } : {}),
       },
     });
-    await audit(admin, "update", "user", u.id, `Changed user ${u.username}${input.password ? " (new password)" : ""}`);
+    const what = input.password ? " (new password)" : input.email !== undefined ? ` (Google email: ${u.email ?? "removed"})` : "";
+    await audit(admin, "update", "user", u.id, `Changed login ${u.username}${what}`);
     revalidatePath("/settings");
     return { id: u.id };
   });

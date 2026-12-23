@@ -41,75 +41,114 @@ export function GstAccountPicker({ accounts, current }: { accounts: { id: string
   );
 }
 
-type U = { id: string; username: string; name: string; isAdmin: boolean; isActive: boolean };
+type U = {
+  id: string;
+  username: string;
+  name: string;
+  email: string | null;
+  isAdmin: boolean;
+  isActive: boolean;
+  hasPassword: boolean;
+  lastLoginAt: string | null;
+};
 
-export function UsersPanel({ users, me }: { users: U[]; me: string }) {
+const when = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+
+export function UsersPanel({ users, me, googleEnabled }: { users: U[]; me: string; googleEnabled: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState("");
-  const [form, setForm] = useState({ username: "", name: "", password: "", isAdmin: false });
+  const [form, setForm] = useState({ username: "", name: "", email: "", password: "", isAdmin: false });
   const act = (fn: () => Promise<{ ok: boolean; error?: string }>, ok: string) =>
     start(async () => {
       const r = await fn();
       setMsg(r.ok ? ok : (r as { error: string }).error);
       router.refresh();
     });
+  const active = users.filter((u) => u.isActive).length;
 
   return (
-    <section className="card p-4 text-sm">
-      <h2 className="mb-1 font-semibold">Logins</h2>
-      <p className="mb-3 text-gray-500">Everyone signed in sees and edits the same books. Every change is recorded in Edit history with their name.</p>
-      <table className="sheet mb-3 w-full">
-        <thead>
-          <tr>
-            <th>Username</th>
-            <th>Name</th>
-            <th>Admin</th>
-            <th>Active</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {users.map((u) => (
-            <tr key={u.id} className={u.isActive ? "" : "text-gray-400"}>
-              <td>{u.username}</td>
-              <td>{u.name}</td>
-              <td>
-                <input type="checkbox" checked={u.isAdmin} disabled={pending || u.id === me} onChange={(e) => act(() => updateUser(u.id, { isAdmin: e.target.checked }), "Saved")} />
-              </td>
-              <td>
-                <input type="checkbox" checked={u.isActive} disabled={pending || u.id === me} onChange={(e) => act(() => updateUser(u.id, { isActive: e.target.checked }), "Saved")} />
-              </td>
-              <td>
-                <button
-                  className="text-amber-700 hover:underline"
-                  disabled={pending}
-                  onClick={() => {
-                    const p = window.prompt(`New password for ${u.username} (at least 6 characters)`);
-                    if (p) act(() => updateUser(u.id, { password: p }), `Password changed for ${u.username}`);
-                  }}
-                >
-                  reset password
-                </button>
-              </td>
+    <section className="card p-4 text-sm lg:col-span-2">
+      <h2 className="mb-1 font-semibold">Who has access</h2>
+      <p className="mb-3 text-gray-500">
+        {active} active login(s). Only the people listed here can open the books - everyone sees and edits the same books, and every change is
+        recorded in Edit history with their name. Untick <b>Active</b> to take someone&apos;s access away; it ends at their next click.
+        {googleEnabled
+          ? " To let someone use “Sign in with Google”, put their Google email on their login."
+          : " (Sign in with Google is not switched on yet - see Help.)"}
+      </p>
+      <div className="mb-3 overflow-auto">
+        <table className="sheet w-full">
+          <thead>
+            <tr>
+              <th>Username</th>
+              <th>Name</th>
+              <th>Google email</th>
+              <th>Signs in with</th>
+              <th>Last signed in</th>
+              <th>Admin</th>
+              <th>Active</th>
+              <th />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id} className={u.isActive ? "" : "text-gray-400"}>
+                <td>{u.username}</td>
+                <td>{u.name}</td>
+                <td>
+                  <button
+                    className="text-left hover:text-amber-700 hover:underline"
+                    disabled={pending}
+                    title="Set the Google email this person signs in with"
+                    onClick={() => {
+                      const e = window.prompt(`Google email for ${u.username} (leave empty to remove)`, u.email ?? "");
+                      if (e !== null) act(() => updateUser(u.id, { email: e }), `Saved email for ${u.username}`);
+                    }}
+                  >
+                    {u.email ?? <span className="text-gray-400">+ add email</span>}
+                  </button>
+                </td>
+                <td className="text-gray-600">{[u.hasPassword && "password", u.email && "Google"].filter(Boolean).join(" + ") || "-"}</td>
+                <td className="text-gray-600">{u.lastLoginAt ? when.format(new Date(u.lastLoginAt)) : "never"}</td>
+                <td>
+                  <input type="checkbox" checked={u.isAdmin} disabled={pending || u.id === me} onChange={(e) => act(() => updateUser(u.id, { isAdmin: e.target.checked }), "Saved")} />
+                </td>
+                <td>
+                  <input type="checkbox" checked={u.isActive} disabled={pending || u.id === me} onChange={(e) => act(() => updateUser(u.id, { isActive: e.target.checked }), "Saved")} />
+                </td>
+                <td>
+                  <button
+                    className="text-amber-700 hover:underline"
+                    disabled={pending}
+                    onClick={() => {
+                      const p = window.prompt(`New password for ${u.username} (at least 6 characters)`);
+                      if (p) act(() => updateUser(u.id, { password: p }), `Password changed for ${u.username}`);
+                    }}
+                  >
+                    {u.hasPassword ? "reset password" : "set password"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           act(async () => {
             const r = await createUser(form);
-            if (r.ok) setForm({ username: "", name: "", password: "", isAdmin: false });
+            if (r.ok) setForm({ username: "", name: "", email: "", password: "", isAdmin: false });
             return r;
-          }, `Added ${form.username}`);
+          }, `Added ${form.username || form.email}`);
         }}
       >
-        <input className="field w-28" placeholder="username" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
+        <input className="field w-28" placeholder="username" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
         <input className="field w-36" placeholder="full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <input className="field w-32" type="password" placeholder="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+        <input className="field w-52" type="email" placeholder="Google email (optional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+        <input className="field w-36" type="password" placeholder={form.email ? "password (optional)" : "password"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={form.isAdmin} onChange={(e) => setForm({ ...form, isAdmin: e.target.checked })} /> admin
         </label>
@@ -117,6 +156,7 @@ export function UsersPanel({ users, me }: { users: U[]; me: string }) {
           Add login
         </button>
       </form>
+      <p className="mt-1 text-xs text-gray-500">Give a password, a Google email, or both. With only an email, the person signs in with Google.</p>
       {msg && <p className="mt-2 text-xs text-gray-600">{msg}</p>}
     </section>
   );

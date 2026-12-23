@@ -12,6 +12,13 @@
   Keep it plain and Excel-like. No fancy features unless asked.
 - The workbook holds private business data: never commit it (`*.xlsx` is gitignored).
 
+## Sign-in (invite-only)
+- `lib/auth.ts`: credentials (username or email + password) and Google. Google is enabled only when
+  `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` are set; it admits a Google account only if its verified
+  email equals an active `User.email` (managed in Rules & Settings -> Who has access).
+- Google OAuth redirect URI: `<NEXTAUTH_URL>/api/auth/callback/google`.
+- `liveUser()` re-reads the user on every page / action, so switching a login off takes effect at once.
+
 ## Layout
 - `app/(books)/*` - all pages (signed-in only). Editable pages use `components/grid/data-grid.tsx`
   + `components/grid/use-sheet.ts` (saves a row when you leave it).

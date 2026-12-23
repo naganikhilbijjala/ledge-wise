@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions, liveUser } from "@/lib/auth";
 import { loadIndex } from "@/lib/books/load";
 import { computeBalances, computeReceivables, computeStock, gstOf } from "@/lib/books/engine";
 import { balanceMeaning } from "@/lib/books/constants";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /** Download the books as an Excel workbook (values, not formulas) - a backup anyone can open. */
 export async function GET(req: Request) {
   const session = await getServerSession(authOptions);
-  if (!session?.user) return new Response("Please sign in", { status: 401 });
+  if (!(await liveUser(session?.user?.id))) return new Response("Please sign in", { status: 401 });
   const month = new URL(req.url).searchParams.get("month");
   const ix = await loadIndex();
   const today = todayIST();

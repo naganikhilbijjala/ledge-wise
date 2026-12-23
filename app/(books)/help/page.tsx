@@ -136,6 +136,24 @@ export default function HelpPage() {
             The <b>Excel</b> button on the Daybook downloads everything as a workbook - keep one as a backup now and then.
           </li>
         </ul>
+
+        <H>Who can sign in</H>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Only people listed under <b>Rules &amp; Settings → Who has access</b>. An admin adds them with a password, a Google email, or both.
+          </li>
+          <li>
+            <b>Sign in with Google</b> works only when the Google account&apos;s email is the one on their login. Any other Google account is
+            turned away.
+          </li>
+          <li>
+            To take someone&apos;s access away, untick <b>Active</b>. It ends at their next click; their past changes stay in Edit history.
+          </li>
+          <li>
+            The Google button appears once the app owner has set <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> on the
+            server.
+          </li>
+        </ul>
       </div>
     </div>
   );
