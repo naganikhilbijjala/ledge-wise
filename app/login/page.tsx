@@ -34,7 +34,7 @@ function LoginForm() {
       if (result?.error) {
         setError("Invalid username or password");
       } else {
-        router.push("/daybook");
+        router.push("/");
         router.refresh();
       }
     } catch {
