@@ -93,7 +93,7 @@ export function fyRange(fy: string): { from: string; to: string } {
 export function parseUserDate(input: string, ref: string = todayIST()): string | null {
   const s = input.trim().replace(/^[.\-/]+/, "");
   if (!s) return null;
-  if (isValidISO(s)) return s;
+  if (isValidISO(s as unknown)) return s; // "as unknown": a string must not narrow to never below
   const parts = s.split(/[\s./-]+/).filter(Boolean);
   if (parts.length === 0 || parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null;
   const d = +parts[0];

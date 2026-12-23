@@ -86,7 +86,7 @@ export function DataGrid<R>(props: Props<R>) {
   const { rows, columns, rowKey, onChange, onRowLeave, onDeleteRow } = props;
   const wrap = useRef<HTMLDivElement>(null);
   const cells = useRef(new Map<string, HTMLTableCellElement>());
-  const [sel, setSel] = useState<Sel | null>(props.startAt ?? null);
+  const [sel, setSel] = useState<Sel | null>(props.startAt ? { r: props.startAt.row, c: props.startAt.col } : null);
   const [edit, setEdit] = useState<Edit | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const selRef = useRef(sel);
@@ -100,7 +100,7 @@ export function DataGrid<R>(props: Props<R>) {
 
   useEffect(() => {
     if (props.startAt) {
-      setSel(props.startAt);
+      setSel({ r: props.startAt.row, c: props.startAt.col });
       requestAnimationFrame(() => {
         cells.current.get(`${props.startAt!.row}:${props.startAt!.col}`)?.scrollIntoView({ block: "nearest" });
       });
