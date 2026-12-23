@@ -15,8 +15,8 @@ export const config = {
      * - /api/auth (NextAuth routes)
      * - /_next/static (static files)
      * - /_next/image (image optimization files)
-     * - /favicon.ico (favicon)
+     * - /favicon.ico, /icon.svg, /apple-icon.png, /logo.svg (tab icon and logo - shown on the login page too)
      */
-    "/((?!login|api/auth|_next/static|_next/image|favicon.ico).*)",
+    "/((?!login|api/auth|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|logo.svg).*)",
   ],
 };

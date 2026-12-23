@@ -70,7 +70,8 @@ export function Shell({ user, children }: { user: { name: string }; children: Re
         )}
       >
         <div className="flex h-12 items-center gap-2 border-b border-gray-200 px-3">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-500 text-sm font-bold text-white">L</div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.svg" alt="" width={28} height={28} className="h-7 w-7 shrink-0" />
           <span className={cn("font-semibold text-gray-800", collapsed && "md:hidden")}>LedgeWise</span>
           <button className="ml-auto md:hidden" onClick={() => setOpen(false)} aria-label="Close menu">
             <X size={18} />

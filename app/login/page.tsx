@@ -90,9 +90,8 @@ function LoginForm() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader className="text-center">
-        <div className="mx-auto w-16 h-16 bg-amber-500 rounded-xl flex items-center justify-center mb-4">
-          <span className="text-white font-bold text-2xl">L</span>
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.svg" alt="LedgeWise logo" width={64} height={64} className="mx-auto mb-4 h-16 w-16 drop-shadow-sm" />
         <CardTitle className="text-2xl">LedgeWise</CardTitle>
         <p className="text-gray-500 text-sm mt-1">
           Turmeric business books

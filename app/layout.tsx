@@ -6,8 +6,9 @@ import { Providers } from "@/components/providers";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "LedgeWise - Financial Tracking",
-  description: "Private financial tracking for turmeric business",
+  title: "LedgeWise · Turmeric business books",
+  description: "Private books for the turmeric business",
+  applicationName: "LedgeWise",
 };
 
 export default function RootLayout({
