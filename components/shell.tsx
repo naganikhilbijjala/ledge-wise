@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { UndoButtons } from "@/components/undo-bar";
+import { InstallApp } from "@/components/install-app";
 import { ThemeToggle } from "@/components/theme";
 import { MoreText } from "@/components/fold";
 import type { UndoState } from "@/lib/books/undo";
@@ -105,6 +106,10 @@ export function Shell({ user, undo, children }: { user: { name: string }; undo: 
         </div>
         <div className="border-t border-gray-200 p-2">
           <div className={cn("truncate px-2.5 pb-1 text-xs text-gray-500", collapsed && "md:hidden")}>{user.name}</div>
+          <InstallApp
+            collapsed={collapsed}
+            className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-gray-600 hover:bg-gray-100"
+          />
           <ThemeToggle collapsed={collapsed} />
           <button
             onClick={() => signOut({ callbackUrl: "/login" })}

@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Redo2, Undo2, X } from "lucide-react";
 import { redoLast, undoLast } from "@/lib/books/actions";
-import { savesSettled, tryLocalUndo } from "@/components/grid/local-undo";
+import { NOT_SAVED_EVENT, savesSettled, tryLocalUndo } from "@/components/grid/local-undo";
 import type { UndoState } from "@/lib/books/undo";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +46,13 @@ export function UndoButtons({ state, collapsed }: { state: UndoState; collapsed:
     }
     if (state.undo && !state.undo.label.startsWith("Redid")) show({ text: `Saved: ${state.undo.label}`, tone: "ok", offer: "undo" });
   }, [state.undo, show]);
+
+  // A sheet row that could not be saved after you had already left its page.
+  useEffect(() => {
+    const h = (ev: Event) => show({ text: `Your last row was NOT saved: ${(ev as CustomEvent<string>).detail}`, tone: "error" }, 15000);
+    window.addEventListener(NOT_SAVED_EVENT, h);
+    return () => window.removeEventListener(NOT_SAVED_EVENT, h);
+  }, [show]);
 
   const go = useCallback(
     async (what: "undo" | "redo") => {
@@ -118,11 +125,11 @@ export function UndoButtons({ state, collapsed }: { state: UndoState; collapsed:
         <div
           role="status"
           className={cn(
-            "no-print fixed bottom-4 left-1/2 z-50 flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-lg px-4 py-2.5 text-sm shadow-lg",
+            "no-print fixed bottom-4 left-1/2 z-50 flex w-max max-w-[90vw] max-md:bottom-20 -translate-x-1/2 items-center gap-3 rounded-lg px-4 py-2.5 text-sm shadow-lg",
             note.tone === "error" ? "bg-red-700 text-white" : "bg-gray-900 text-white",
           )}
         >
-          <span className="min-w-0 truncate">{note.text}</span>
+          <span className={cn("min-w-0", note.tone === "ok" && "truncate")}>{note.text}</span>
           {note.offer && (
             <button
               className="shrink-0 font-semibold text-amber-300 hover:text-amber-200"

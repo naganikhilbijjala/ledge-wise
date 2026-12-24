@@ -99,8 +99,8 @@ export function DaybookSheet(p: Props) {
       qty: null,
       narration: null,
     }),
-    save: async (r) => {
-      const res = await saveEntry({ ...r });
+    save: async (r, newId) => {
+      const res = await saveEntry({ ...r, newId });
       return res.ok ? { ok: true, data: { id: res.data.id, patch: { voucherNo: res.data.voucherNo } } } : res;
     },
     remove: deleteEntry,
@@ -438,6 +438,7 @@ export function DaybookSheet(p: Props) {
         rowKey={(r) => r.key}
         onChange={onChange}
         onRowLeave={onRowLeave}
+        status={sheet.status}
         onDeleteRow={onDeleteRow}
         rowClass={rowClass}
         rowEnd={rowEnd}

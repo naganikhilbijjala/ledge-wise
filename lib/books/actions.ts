@@ -68,6 +68,13 @@ const clean = (s: string | null | undefined) => {
 };
 const finite = (n: number | null | undefined) => (n === null || n === undefined || !Number.isFinite(n) ? null : n);
 
+/**
+ * A new row carries an id made by the browser. If the reply to a save got lost (phone locked, no
+ * signal) and the row is sent again, it is found by that id and updated - never added twice.
+ */
+const sentBefore = async (newId: string | null | undefined, count: (id: string) => Promise<number>) =>
+  newId && (await count(newId)) ? newId : null;
+
 function revalidateAll() {
   revalidatePath("/", "layout");
 }
@@ -76,6 +83,8 @@ function revalidateAll() {
 
 export interface EntryInput {
   id?: string | null;
+  /** Id to give a new row (see sentBefore). */
+  newId?: string;
   date: string | null;
   typeId: string | null;
   fromId: string | null;
@@ -113,14 +122,15 @@ export async function saveEntry(input: EntryInput): Promise<Result<{ id: string;
       narration: clean(input.narration),
       updatedById: user.id,
     };
-    if (input.id) {
-      const before = await prisma.entry.findUniqueOrThrow({ where: { id: input.id } });
-      const e = await prisma.entry.update({ where: { id: input.id }, data });
+    const id = input.id || (await sentBefore(input.newId, (x) => prisma.entry.count({ where: { id: x } })));
+    if (id) {
+      const before = await prisma.entry.findUniqueOrThrow({ where: { id } });
+      const e = await prisma.entry.update({ where: { id }, data });
       await audit(user, "update", "entry", e.id, `Changed V-${String(e.voucherNo).padStart(4, "0")}`, before, e);
       revalidateAll();
       return { id: e.id, voucherNo: e.voucherNo };
     }
-    const e = await prisma.entry.create({ data: { ...data, createdById: user.id } });
+    const e = await prisma.entry.create({ data: { ...data, id: input.newId, createdById: user.id } });
     await audit(user, "create", "entry", e.id, `Added V-${String(e.voucherNo).padStart(4, "0")}`, undefined, e);
     revalidateAll();
     return { id: e.id, voucherNo: e.voucherNo };
@@ -202,6 +212,8 @@ export async function deleteAccount(id: string): Promise<Result> {
 
 export interface BatchInput {
   id?: string | null;
+  /** Id to give a new row (see sentBefore). */
+  newId?: string;
   batchNo: string;
   date: string | null;
   millId: string | null;
@@ -229,15 +241,16 @@ export async function saveBatch(input: BatchInput): Promise<Result> {
       outputQty: finite(input.outputQty),
       notes: clean(input.notes),
     };
-    if (input.id) {
-      const before = await prisma.batch.findUniqueOrThrow({ where: { id: input.id } });
-      const b = await prisma.batch.update({ where: { id: input.id }, data });
+    const id = input.id || (await sentBefore(input.newId, (x) => prisma.batch.count({ where: { id: x } })));
+    if (id) {
+      const before = await prisma.batch.findUniqueOrThrow({ where: { id } });
+      const b = await prisma.batch.update({ where: { id }, data });
       await audit(user, "update", "batch", b.id, `Changed batch ${b.batchNo}`, before, b);
       revalidateAll();
       return { id: b.id };
     }
     const max = await prisma.batch.aggregate({ _max: { sortOrder: true } });
-    const b = await prisma.batch.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
+    const b = await prisma.batch.create({ data: { ...data, id: input.newId, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
     await audit(user, "create", "batch", b.id, `Added batch ${b.batchNo}`, undefined, b);
     revalidateAll();
     return { id: b.id };
@@ -463,6 +476,8 @@ export async function deleteUser(id: string): Promise<Result> {
 
 export interface DebtInput {
   id?: string | null;
+  /** Id to give a new row (see sentBefore). */
+  newId?: string;
   name: string;
   kind: string;
   amount: number | null;
@@ -509,15 +524,16 @@ export async function saveDebt(input: DebtInput): Promise<Result> {
       accountId: input.accountId || null,
       notes: clean(input.notes),
     };
-    if (input.id) {
-      const before = await prisma.debt.findUniqueOrThrow({ where: { id: input.id } });
-      const d = await prisma.debt.update({ where: { id: input.id }, data });
+    const id = input.id || (await sentBefore(input.newId, (x) => prisma.debt.count({ where: { id: x } })));
+    if (id) {
+      const before = await prisma.debt.findUniqueOrThrow({ where: { id } });
+      const d = await prisma.debt.update({ where: { id }, data });
       await audit(user, "update", "debt", d.id, `Changed debt ${d.name}`, before, d);
       revalidateAll();
       return { id: d.id };
     }
     const max = await prisma.debt.aggregate({ _max: { sortOrder: true } });
-    const d = await prisma.debt.create({ data: { ...data, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
+    const d = await prisma.debt.create({ data: { ...data, id: input.newId, sortOrder: (max._max.sortOrder ?? 0) + 1 } });
     await audit(user, "create", "debt", d.id, `Added debt ${d.name}`, undefined, d);
     revalidateAll();
     return { id: d.id };
@@ -538,6 +554,8 @@ export async function deleteDebt(id: string): Promise<Result> {
 
 export interface DebtTxnInput {
   id?: string | null;
+  /** Id to give a new row (see sentBefore). */
+  newId?: string;
   date: string | null;
   type: string;
   person: string | null;
@@ -568,14 +586,15 @@ export async function saveDebtTxn(input: DebtTxnInput): Promise<Result> {
       note: clean(input.note),
     };
     const label = `${input.type} ${amount} on ${input.date}`;
-    if (input.id) {
-      const before = await prisma.debtTxn.findUniqueOrThrow({ where: { id: input.id } });
-      const t = await prisma.debtTxn.update({ where: { id: input.id }, data });
+    const id = input.id || (await sentBefore(input.newId, (x) => prisma.debtTxn.count({ where: { id: x } })));
+    if (id) {
+      const before = await prisma.debtTxn.findUniqueOrThrow({ where: { id } });
+      const t = await prisma.debtTxn.update({ where: { id }, data });
       await audit(user, "update", "debtTxn", t.id, `Changed money log: ${label}`, before, t);
       revalidateAll();
       return { id: t.id };
     }
-    const t = await prisma.debtTxn.create({ data });
+    const t = await prisma.debtTxn.create({ data: { ...data, id: input.newId } });
     await audit(user, "create", "debtTxn", t.id, `Added to money log: ${label}`, undefined, t);
     revalidateAll();
     return { id: t.id };

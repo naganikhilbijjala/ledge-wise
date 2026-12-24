@@ -33,6 +33,15 @@
 - `lib/import/excel.ts` + `scripts/import-excel.ts` - workbook import.
 - DB tables are prefixed `book_*`; the `User` table is shared with the old app.
 
+## Phone app
+- Installable web app: `app/manifest.ts`, icons in `public/icons` (made from `app/icon.svg`), "Install app" button in
+  `components/install-app.tsx` (menu + login page; phones only, hidden once installed). No service worker on
+  purpose: no offline copy of private data. The manifest and icons must stay public in `middleware.ts`,
+  and `htmlLimitedBots` in `next.config.mjs` keeps the manifest link in `<head>` (Chrome needs it there).
+- Saving on phones: `components/grid/phone-save-bar.tsx` (Cancel / Next / Save, above the keyboard). `use-sheet.ts` also
+  saves unsaved rows when the page is left or the phone is locked / switches app, and resends saves that did not get
+  through. New rows carry a browser-made `newId`, so a resend updates instead of adding twice (`sentBefore` in actions.ts).
+
 ## Accounting model (same as the workbook)
 - Every Daybook line moves money FROM one account (Credit) TO another (Debit).
 - Balance is signed: + = Dr (they owe us / we hold it), - = Cr (we owe / income).

@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { getProviders, signIn, signOut } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { InstallApp } from "@/components/install-app";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -189,6 +190,7 @@ function LoginForm() {
             <p className="mt-2 text-center text-xs text-gray-500">Only Google accounts the admin has added can sign in.</p>
           </>
         )}
+        <InstallApp className="mx-auto mt-4 flex items-center gap-2 px-3 py-2 text-sm font-medium text-amber-800" />
       </CardContent>
     </Card>
   );

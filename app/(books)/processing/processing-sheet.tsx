@@ -71,7 +71,7 @@ export function ProcessingSheet({
       totalCost: null,
       costPerUnit: null,
     }),
-    save: (r) => saveBatch({ ...r }),
+    save: (r, newId) => saveBatch({ ...r, newId }),
     remove: deleteBatch,
     describe: (r) => `batch ${r.batchNo}`,
   });
@@ -254,6 +254,7 @@ export function ProcessingSheet({
         rowKey={(r) => r.key}
         onChange={onChange}
         onRowLeave={onRowLeave}
+        status={sheet.status}
         onDeleteRow={onDeleteRow}
         rowEnd={rowEnd}
         rowEndWidth={44}

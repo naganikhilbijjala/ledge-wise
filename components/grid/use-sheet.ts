@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Result } from "@/lib/books/actions";
-import { onLocalUndo, trackSave } from "./local-undo";
+import { NOT_SAVED_EVENT, onLocalUndo, trackSave } from "./local-undo";
 
 export interface SheetRow {
   key: string;
@@ -21,15 +21,20 @@ interface Options<R extends SheetRow> {
   blank: (key: string, prev: R | undefined) => R;
   /** A row that is still completely empty is never saved. */
   isEmpty: (row: R) => boolean;
-  save: (row: R) => Promise<SaveResult<R>>;
+  /** `newId`: the id a new row should get, the same every time that row is sent. */
+  save: (row: R, newId?: string) => Promise<SaveResult<R>>;
   remove?: (id: string) => Promise<Result>;
   /** Text shown in the delete confirmation. */
   describe?: (row: R) => string;
 }
 
+/** An id for a new row. (Not crypto.randomUUID: that is missing on plain-http test addresses.) */
+const makeId = () => "n" + Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+
 /**
  * The state behind an editable sheet: unsaved edits, the blank row at the bottom, and saving
- * a row when the cursor leaves it. Row order stays as it was when the page opened (like a
+ * a row when the cursor leaves it - or when the page is left, or the phone is locked or switched
+ * to another app, so typing is not lost if nobody taps outside the row. Row order stays as it was when the page opened (like a
  * spreadsheet) - new rows are added at the bottom until the page is reloaded.
  *
  * Edits are tracked in refs as well as state, because "edit the last cell and leave the row"
@@ -48,6 +53,9 @@ export function useSheet<R extends SheetRow>(opts: Options<R>) {
   const revs = useRef(new Map<string, number>()); // bumps on every edit
   const dirty = useRef(new Set<string>());
   const inFlight = useRef(new Set<string>());
+  const newIds = useRef(new Map<string, string>()); // unsaved new row -> the id it will get
+  const unreached = useRef(new Set<string>()); // rows whose save did not get through: tried again
+  const gone = useRef(false); // the page of this sheet has been left
   // unsaved edits, newest last: what the row was before each one (undefined = as saved)
   const history = useRef<{ key: string; prev: R | undefined }[]>([]);
   const optsRef = useRef(opts);
@@ -120,6 +128,7 @@ export function useSheet<R extends SheetRow>(opts: Options<R>) {
           } else {
             dirty.current.delete(key);
             latest.current.delete(key);
+            newIds.current.delete(key);
             setDrafts((d) => {
               const n = new Map(d);
               n.delete(key);
@@ -139,23 +148,32 @@ export function useSheet<R extends SheetRow>(opts: Options<R>) {
       const o = optsRef.current;
       const row = latest.current.get(key);
       if (!row || inFlight.current.has(key)) return;
-      if (key.startsWith("new-") && o.isEmpty(row)) return;
+      const isNew = key.startsWith("new-");
+      if (isNew && o.isEmpty(row)) {
+        if (dirty.current.has(key)) setRowStatus(key, { state: "dirty", message: "Nothing to save yet - fill in the row" });
+        return;
+      }
+      if (isNew && !newIds.current.has(key)) newIds.current.set(key, makeId());
       const rev = revs.current.get(key) ?? 0;
       dirty.current.delete(key);
+      unreached.current.delete(key);
       inFlight.current.add(key);
       setRowStatus(key, { state: "saving" });
       let res: SaveResult<R>;
       try {
-        res = await trackSave(o.save(row));
-      } catch (e) {
-        res = { ok: false, error: e instanceof Error ? e.message : "Could not reach the server" };
+        res = await trackSave(o.save(row, newIds.current.get(key)));
+      } catch {
+        unreached.current.add(key);
+        res = { ok: false, error: "Could not reach the server - it will be tried again" };
       }
       inFlight.current.delete(key);
       if (!res.ok) {
         dirty.current.add(key);
         setRowStatus(key, { state: "error", message: res.error });
+        if (gone.current) window.dispatchEvent(new CustomEvent(NOT_SAVED_EVENT, { detail: unreached.current.has(key) ? "could not reach the server" : res.error }));
         return;
       }
+      newIds.current.delete(key);
       const id = res.data.id;
       const changedMeanwhile = (revs.current.get(key) ?? 0) !== rev;
       const merged = { ...(latest.current.get(key) ?? row), ...(res.data.patch ?? {}), key: id, id } as R;
@@ -193,6 +211,23 @@ export function useSheet<R extends SheetRow>(opts: Options<R>) {
   const saveRowRef = useRef(saveRow);
   saveRowRef.current = saveRow;
 
+  // Nobody tapped outside the row? Save it anyway when the page is left (menu, back), or the phone
+  // is locked / switched to another app. Saves that did not get through go again once back online.
+  useEffect(() => {
+    gone.current = false;
+    const saveAll = () => [...dirty.current].forEach((k) => void saveRowRef.current(k));
+    const retry = () => [...unreached.current].forEach((k) => void saveRowRef.current(k));
+    const onVisible = () => (document.visibilityState === "hidden" ? saveAll() : retry());
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", retry);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", retry);
+      gone.current = true;
+      saveAll();
+    };
+  }, []);
+
   const onRowLeave = useCallback(
     (row: R | undefined) => {
       if (row && dirty.current.has(row.key)) void saveRow(row.key);
@@ -208,6 +243,8 @@ export function useSheet<R extends SheetRow>(opts: Options<R>) {
         // discard an unsaved new row
         latest.current.delete(row.key);
         dirty.current.delete(row.key);
+        newIds.current.delete(row.key);
+        unreached.current.delete(row.key);
         setDrafts((d) => {
           const n = new Map(d);
           n.delete(row.key);
@@ -224,6 +261,7 @@ export function useSheet<R extends SheetRow>(opts: Options<R>) {
         return;
       }
       dirty.current.delete(row.key);
+      unreached.current.delete(row.key);
       latest.current.delete(row.key);
       setOrder((ord) => ord.filter((k) => k !== row.key));
       setRowStatus(row.key, null);

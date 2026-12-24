@@ -92,7 +92,7 @@ export function RulesSheet({ rows }: { rows: RuleRow[] }) {
           Add a new transaction type on the blank row.
         </span>
       </div>
-      <DataGrid className="flex-1" rows={sheet.rows} columns={columns} rowKey={(r) => r.key} onChange={onChange} onRowLeave={onRowLeave} rowEnd={rowEnd} rowEndWidth={44} />
+      <DataGrid className="flex-1" rows={sheet.rows} columns={columns} rowKey={(r) => r.key} onChange={onChange} onRowLeave={onRowLeave} status={sheet.status} rowEnd={rowEnd} rowEndWidth={44} />
     </section>
   );
 }

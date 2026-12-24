@@ -27,4 +27,7 @@ export function trackSave<T>(p: Promise<T>): Promise<T> {
   return p;
 }
 
+/** A row could not be saved after its page was closed: tell the user (shown by components/undo-bar.tsx). */
+export const NOT_SAVED_EVENT = "ledgewise-not-saved";
+
 export const savesSettled = () => Promise.allSettled([...pending]);

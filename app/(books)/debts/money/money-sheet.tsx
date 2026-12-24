@@ -81,9 +81,10 @@ export function MoneySheet({
       fromFund: true,
       note: null,
     }),
-    save: (r) =>
+    save: (r, newId) =>
       saveDebtTxn({
         id: r.id,
+        newId,
         date: r.date,
         type: r.type,
         person: r.person,
@@ -267,6 +268,7 @@ export function MoneySheet({
         rowKey={(r) => r.key}
         onChange={onChange}
         onRowLeave={onRowLeave}
+        status={sheet.status}
         onDeleteRow={onDeleteRow}
         rowEnd={rowEnd}
         rowEndWidth={44}
