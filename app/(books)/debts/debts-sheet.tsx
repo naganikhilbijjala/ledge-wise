@@ -103,9 +103,10 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
       interestPaid: 0,
       lastPayment: null,
     }),
-    save: (r) =>
+    save: (r, newId) =>
       saveDebt({
         id: r.id,
+        newId,
         name: r.name,
         kind: r.kind,
         amount: r.amount,
@@ -413,6 +414,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         rowKey={(r) => r.key}
         onChange={onChange}
         onRowLeave={onRowLeave}
+        status={sheet.status}
         onDeleteRow={onDeleteRow}
         rowEnd={rowEnd}
         rowEndWidth={44}

@@ -270,6 +270,7 @@ export function MastersSheet({ rows, totalOpening, gstAccountId }: { rows: Accou
         rowKey={(r) => r.key}
         onChange={onChange}
         onRowLeave={onRowLeave}
+        status={sheet.status}
         onDeleteRow={onDeleteRow}
         rowEnd={rowEnd}
         rowEndWidth={44}

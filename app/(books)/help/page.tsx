@@ -61,7 +61,10 @@ export default function HelpPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Typing replaces a box · <b>Enter</b> saves the box and jumps to the next one (like Tally) · <b>Esc</b> cancels.</li>
           <li>Arrow keys move around · <b>Delete</b> clears a box · <b>Ctrl+Delete</b> deletes the whole row (asks first).</li>
-          <li>On a phone: tap a box once to select it, tap again to type.</li>
+          <li>
+            On a phone: tap a box once to select it, tap again to type. A bar appears with <b>Next</b> (go to the next box) and{" "}
+            <b>Save</b>. Forgot to tap Save? The row still saves itself when you go to another row or page, or lock the phone or switch app.
+            Only a row that is missing something (like the amount) cannot be saved - the bar tells you what.</li>
           <li>You can copy rows in Excel and paste them into the Daybook with <b>Ctrl+V</b>.</li>
           <li>Grey columns are worked out automatically.</li>
           <li>

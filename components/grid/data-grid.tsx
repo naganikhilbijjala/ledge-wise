@@ -13,7 +13,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { FormulaBar } from "./formula-bar";
-import { usePhone } from "@/lib/use-phone";
+import { PhoneSaveBar } from "./phone-save-bar";
+import type { RowStatus } from "./use-sheet";
+import { usePhone, useTouch } from "@/lib/use-phone";
 import { applyView, ColumnMenu, distinctValues, HeaderTools, sortKeyOf, useColumnView } from "./column-menu";
 
 export type CellKind = "text" | "number" | "date" | "select" | "multiselect" | "checkbox" | "readonly";
@@ -61,6 +63,8 @@ interface Props<R> {
   rowKey: (row: R) => string;
   onChange: (index: number, row: R) => void;
   onRowLeave?: (index: number) => void;
+  /** Saved / not saved, by row key: for the Save bar on phones. */
+  status?: Map<string, RowStatus>;
   rowClass?: (row: R, index: number) => string | undefined;
   /** Rendered in a narrow trailing column (status, delete button...). */
   rowEnd?: (row: R, index: number) => React.ReactNode;
@@ -109,6 +113,7 @@ function filterOptions(opts: Option[], text: string): Option[] {
 export function DataGrid<R>(props: Props<R>) {
   const { rowKey } = props;
   const phone = usePhone();
+  const touch = useTouch();
   // On a phone: the important figures next to the name, narrower columns, the first one fixed.
   const columns = useMemo(() => {
     const cols = props.columns;
@@ -338,18 +343,35 @@ export function DataGrid<R>(props: Props<R>) {
         } else if (col.kind === "multiselect") {
           onChange(e.r, col.choose!(row, e.multi ?? []));
         } else {
-          ok = applyText(e.r, e.c, e.text);
+          // opened but not changed: nothing to save
+          ok = e.text === (col.editText ?? col.text)(row) || applyText(e.r, e.c, e.text);
         }
       }
       if (!ok && commit) return false;
       editRef.current = null;
       setEdit(null);
+      if (!commit) setMessage(null);
       focusGrid();
       if (move) step(e.r, e.c, move);
       return true;
     },
     [applyText, columns, step, onChange],
   );
+
+  // The page is being left, or the phone locked / switched to another app, with a box still open:
+  // keep what was typed. useSheet then saves the row (its clean-up runs after a layout effect's).
+  const finishRef = useRef(finishEdit);
+  finishRef.current = finishEdit;
+  useLayoutEffect(() => {
+    const h = () => {
+      if (document.visibilityState === "hidden") finishRef.current(true);
+    };
+    document.addEventListener("visibilitychange", h);
+    return () => {
+      document.removeEventListener("visibilitychange", h);
+      finishRef.current(true);
+    };
+  }, []);
 
   const onKeyDown = (ev: React.KeyboardEvent) => {
     if (edit || !sel) return;
@@ -438,8 +460,27 @@ export function DataGrid<R>(props: Props<R>) {
 
   const selCol = sel ? columns[sel.c] : undefined;
   const selRow = sel ? rows[sel.r] : undefined;
+  const selStatus = selRow !== undefined ? props.status?.get(rowKey(selRow)) : undefined;
+  const pending = !!selStatus && selStatus.state !== "saved";
+  const saveBar = touch && !!props.status && !!sel && (!!edit || pending);
+
+  // On a phone nothing says "you have left the row", so a changed row also saves itself after a
+  // short pause. New rows wait for Save (or leaving): they are half filled in while you type.
+  const idleRow = touch && sel && !edit && selStatus?.state === "dirty" && selRow !== undefined && !isDraft(selRow) ? selRow : null;
+  useEffect(() => {
+    if (!idleRow) return;
+    const t = setTimeout(() => selRef.current && onRowLeave?.(selRef.current.r), 4000);
+    return () => clearTimeout(t);
+  }, [idleRow, onRowLeave]);
+
+  // the bar takes room at the bottom: keep the selected box in view
+  useEffect(() => {
+    const s = selRef.current;
+    if (saveBar && s) cells.current.get(`${s.r}:${s.c}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [saveBar]);
+
   return (
-    <div className={cn("flex min-h-0 flex-col", props.className)}>
+    <div className={cn("flex min-h-0 flex-col", saveBar && "pb-14", props.className)}>
       <FormulaBar
         name={selCol ? (typeof selCol.header === "string" ? selCol.header : selCol.key) : ""}
         formula={selCol && selRow !== undefined ? selCol.formula?.(selRow) : null}
@@ -519,6 +560,21 @@ export function DataGrid<R>(props: Props<R>) {
         )}
         <span className="ml-auto hidden md:inline">Type to fill · Enter = save &amp; next box · Arrows move · Esc = cancel · Ctrl+V pastes rows from Excel</span>
       </div>
+      {saveBar && (
+        <PhoneSaveBar
+          editing={!!edit}
+          status={selStatus}
+          message={edit ? message : null}
+          onCancel={() => finishEdit(false)}
+          onNext={() => {
+            if (edit) finishEdit(true, "next");
+            else step(sel.r, sel.c, "next");
+          }}
+          onSave={() => {
+            if (finishEdit(true)) onRowLeave?.(sel.r);
+          }}
+        />
+      )}
       {cv.menu && colByKey.get(cv.menu.key) && (() => {
         const col = colByKey.get(cv.menu.key)!;
         const kind = col.kind === "date" ? "date" : col.kind === "number" || col.align === "right" ? "number" : "text";
@@ -736,6 +792,7 @@ function Editor<R>({
   let lastSection: string | undefined;
   return (
     <>
+      {/* 16px on touch screens: iPhones zoom the page into any smaller box */}
       <input
         ref={input}
         value={edit.text}
@@ -744,7 +801,7 @@ function Editor<R>({
         onChange={(e) => setEdit((x) => x && { ...x, text: e.target.value, hi: 0 })}
         onKeyDown={key}
         className={cn(
-          "h-full w-full border-0 bg-amber-50 px-2 py-1 text-[13px] outline outline-2 -outline-offset-2 outline-amber-600",
+          "h-full w-full border-0 bg-amber-50 px-2 py-1 text-[13px] [@media(pointer:coarse)]:text-base outline outline-2 -outline-offset-2 outline-amber-600",
           col.align === "right" && "text-right",
         )}
       />

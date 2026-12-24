@@ -187,7 +187,7 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
           money-only row, or a sale tagged with the wrong commodity.
         </div>
       )}
-      <DataGrid className="flex-1" rows={sheet.rows} columns={columns} rowKey={(r) => r.key} onChange={onChange} onRowLeave={onRowLeave} rowEnd={rowEnd} rowEndWidth={44} />
+      <DataGrid className="flex-1" rows={sheet.rows} columns={columns} rowKey={(r) => r.key} onChange={onChange} onRowLeave={onRowLeave} status={sheet.status} rowEnd={rowEnd} rowEndWidth={44} />
       <p className="hidden text-xs text-gray-500 md:block">
         Valuation rate = (opening qty × opening rate + purchase value + cost of everything milled into it) ÷ (opening qty + bought + produced).
         For powder this is the true landed cost - fingers, milling and loss included.
