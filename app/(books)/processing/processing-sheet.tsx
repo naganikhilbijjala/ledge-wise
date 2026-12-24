@@ -122,6 +122,7 @@ export function ProcessingSheet({
       },
       {
         key: "inQty",
+        phone: 1,
         header: "Input Qty",
         width: 80,
         kind: "number",
@@ -142,6 +143,7 @@ export function ProcessingSheet({
       },
       {
         key: "outQty",
+        phone: 2,
         header: "Output Qty",
         title: "Leave blank while the goods are still at the mill",
         width: 84,
@@ -163,6 +165,7 @@ export function ProcessingSheet({
       },
       {
         key: "lossPct",
+        phone: 3,
         header: "Loss %",
         width: 64,
         kind: "readonly",
@@ -207,6 +210,7 @@ export function ProcessingSheet({
       },
       {
         key: "cpu",
+        phone: 4,
         header: "Cost per unit of output",
         width: 110,
         kind: "readonly",
@@ -234,7 +238,7 @@ export function ProcessingSheet({
     <div className="flex h-full flex-col px-3 pb-2 pt-3">
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <h1 className="page-title">Processing</h1>
-        <span className="text-sm text-gray-500">
+        <span className="hidden text-sm text-gray-500 md:inline">
           One row per milling batch: fingers in, powder out. Put the Batch No on the mill charge in the Daybook and its cost lands here.
         </span>
         {atMill.length > 0 && (

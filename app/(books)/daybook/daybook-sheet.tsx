@@ -154,6 +154,7 @@ export function DaybookSheet(p: Props) {
       },
       {
         key: "from",
+        phone: 2,
         header: "FROM (goes out of)",
         title: "Money / goods GOES OUT of this account (credit side)",
         width: 196,
@@ -165,6 +166,7 @@ export function DaybookSheet(p: Props) {
       },
       {
         key: "to",
+        phone: 3,
         header: "TO (comes in to)",
         title: "Money / goods COMES IN to this account (debit side)",
         width: 196,
@@ -176,6 +178,7 @@ export function DaybookSheet(p: Props) {
       },
       {
         key: "amount",
+        phone: 1,
         header: "Amount (Rs)",
         width: 108,
         kind: "number",
@@ -280,6 +283,7 @@ export function DaybookSheet(p: Props) {
       },
       {
         key: "narration",
+        phone: 4,
         header: "Narration",
         width: 220,
         kind: "text",

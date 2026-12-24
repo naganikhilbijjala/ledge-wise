@@ -5,6 +5,7 @@ import { computeDebts, debtTotals, fundLedger, interestDue } from "@/lib/books/d
 import { todayIST } from "@/lib/books/dates";
 import { fmtMoney, fmtPct } from "@/lib/books/format";
 import { DebtsSheet, type DebtRowUI } from "./debts-sheet";
+import { Fold } from "@/components/fold";
 
 export const dynamic = "force-dynamic";
 
@@ -60,14 +61,23 @@ export default async function DebtsPage() {
   return (
     <div className="flex h-full flex-col">
       <DebtsTabs active="/debts" />
-      <div className="grid grid-cols-2 gap-2 px-3 pt-3 md:grid-cols-5">
+      <Fold
+        className="px-3 pt-3"
+        label={
+          <>
+            Owed <b>{fmtMoney(tot.owed, { decimals: 0 })}</b> · In hand <b>{fmtMoney(inHand, { decimals: 0 })}</b> · Due now{" "}
+            <b>{fmtMoney(thisMonth, { decimals: 0 })}</b>
+          </>
+        }
+      >
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
         {card("Total still owed", fmtMoney(tot.owed, { decimals: 0 }), `${rows.filter((r) => r.debt.status !== "Cleared" && r.debt.kind !== "Lent out").length} loans`, "", "Total of Still owed for every active loan (money lent to others not counted)")}
         {card("Interest per year", fmtMoney(tot.yearlyInterest, { decimals: 0 }), tot.owed ? `average ${fmtPct(tot.yearlyInterest / tot.owed, 2)}` : undefined, "", "Total of Interest / yr (still owed × rate) for every active loan; average = interest ÷ owed")}
         {card("Every month (interest + EMIs)", fmtMoney(tot.monthlyCost, { decimals: 0 }), undefined, "", "Total of Per month: the EMI, or Interest / yr ÷ 12")}
         {card("Interest still to pay this month", fmtMoney(thisMonth, { decimals: 0 }), "see Interest due", thisMonth > 0 ? "border-amber-300" : "", "This month's dues − interest paid for them (Interest due tab)")}
         {card("Money in hand with Nana", fmtMoney(inHand, { decimals: 0 }), "sent minus paid out", inHand < 0 ? "border-red-300 text-red-700" : "", "Everything Sent − every Interest, Principal and Other line paid from it (Money sent & paid)")}
       </div>
-      <div className="flex flex-wrap gap-x-5 gap-y-1 px-3 pt-2 text-xs text-gray-600">
+      <div className="flex flex-wrap gap-x-5 gap-y-1 pt-2 text-xs text-gray-600">
         {tot.byKind.map((k) => (
           <span key={k.kind}>
             <b>{k.kind}</b> ({k.count}): {fmtMoney(k.owed, { decimals: 0 })}
@@ -80,6 +90,7 @@ export default async function DebtsPage() {
           </span>
         )}
       </div>
+      </Fold>
       <DebtsSheet rows={ui} accounts={accounts} />
     </div>
   );

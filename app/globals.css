@@ -232,6 +232,35 @@
   }
 }
 
+/* ---------------------------------------------------------------- phones
+   Bigger rows to tap; report tables keep their first column (the name) fixed while you swipe. */
+@media (max-width: 767px) {
+  .sheet {
+    font-size: 14px;
+  }
+  .sheet td {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .sheet-fix1 tr > :first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+    max-width: 9.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background-color: rgb(var(--c-white));
+    box-shadow: 1px 0 0 rgb(var(--c-gray-300));
+  }
+  .sheet-fix1 thead th:first-child {
+    z-index: 15;
+    background-color: rgb(var(--c-gray-100));
+  }
+  .sheet-fix1 tfoot td:first-child {
+    background-color: rgb(var(--c-gray-50));
+  }
+}
+
 @media print {
   .no-print {
     display: none !important;

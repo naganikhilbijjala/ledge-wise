@@ -61,6 +61,8 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
       extra: Partial<GridColumn<StockGridRow>> = {},
     ): GridColumn<StockGridRow> => ({
       key,
+      // on a phone: closing stock, its value and the rate next to the name
+      phone: ({ c: 1, v: 2, vr: 3 } as Record<string, number>)[key],
       header,
       width,
       kind: "readonly",
@@ -174,7 +176,7 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
     <div className="flex h-full flex-col px-3 pb-2 pt-3">
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <h1 className="page-title">Stock</h1>
-        <span className="text-sm text-gray-500">
+        <span className="hidden text-sm text-gray-500 md:inline">
           Closing = Opening + Bought + Produced − Sold − Used in Processing − Other Loss. Type only the white columns.
         </span>
         <span className="ml-auto rounded bg-gray-100 px-2 py-1 text-sm">Total stock value: <b>{fmtMoney(totalValue, { decimals: 0 })}</b></span>
@@ -186,7 +188,7 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
         </div>
       )}
       <DataGrid className="flex-1" rows={sheet.rows} columns={columns} rowKey={(r) => r.key} onChange={onChange} onRowLeave={onRowLeave} rowEnd={rowEnd} rowEndWidth={44} />
-      <p className="text-xs text-gray-500">
+      <p className="hidden text-xs text-gray-500 md:block">
         Valuation rate = (opening qty × opening rate + purchase value + cost of everything milled into it) ÷ (opening qty + bought + produced).
         For powder this is the true landed cost - fingers, milling and loss included.
       </p>

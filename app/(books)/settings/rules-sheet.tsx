@@ -87,7 +87,7 @@ export function RulesSheet({ rows }: { rows: RuleRow[] }) {
     <section className="flex h-[62vh] min-h-[380px] flex-col">
       <div className="mb-2 flex flex-wrap items-baseline gap-3">
         <h1 className="page-title">Rules — which kind of account belongs on each side</h1>
-        <span className="text-sm text-gray-500">
+        <span className="hidden text-sm text-gray-500 md:inline">
           The Daybook Check column reads this table, and the FROM / TO dropdowns list the allowed accounts first. It warns; it never blocks.
           Add a new transaction type on the blank row.
         </span>

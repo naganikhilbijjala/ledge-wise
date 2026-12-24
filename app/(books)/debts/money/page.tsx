@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DebtsTabs } from "@/components/debts-tabs";
+import { Fold } from "@/components/fold";
 import { DataTable, type TCol } from "@/components/data-table";
 import { loadDebts } from "@/lib/books/debts-load";
 import { dueTotalsByMonth, fundByMonth, fundLedger, interestDue, PEOPLE } from "@/lib/books/debts";
@@ -58,6 +59,16 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
     <div className="flex h-full flex-col">
       <DebtsTabs active="/debts/money" />
       <div className="flex flex-wrap items-stretch gap-2 px-3 pt-3">
+        <Fold
+          className="w-full md:w-auto"
+          label={
+            <>
+              In hand with Nana <b className={inHand < 0 ? "text-red-700" : "text-green-700"}>{fmtMoney(inHand, { decimals: 0 })}</b> · {fmtMonth(month)} sent{" "}
+              <b>{fmtMoney(thisMonth?.sent ?? 0, { decimals: 0 })}</b>
+            </>
+          }
+        >
+        <div className="flex flex-wrap items-stretch gap-2">
         <div className={cn("rounded border bg-white px-3 py-2", inHand < 0 ? "border-red-300" : "border-green-300")}>
           <div className="text-xs text-gray-500">Money in hand with Nana now</div>
           <div className={cn("text-xl font-semibold", inHand < 0 ? "text-red-700" : "text-green-700")}>{fmtMoney(inHand, { decimals: 0 })}</div>
@@ -91,6 +102,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
             <span className="tabular-nums">{fmtMoney(dues.get(month)?.due ?? 0, { decimals: 0 })}</span>
           </div>
         </div>
+        </div>
+        </Fold>
         <div className="ml-auto flex items-end gap-1 text-sm">
           <Link href="/debts/money" className={cn("rounded border px-2 py-1", view !== "months" ? "border-amber-400 bg-amber-50 font-medium" : "border-gray-200 bg-white")}>
             Log

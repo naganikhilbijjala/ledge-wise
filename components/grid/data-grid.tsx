@@ -13,6 +13,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { FormulaBar } from "./formula-bar";
+import { usePhone } from "@/lib/use-phone";
 import { applyView, ColumnMenu, distinctValues, HeaderTools, sortKeyOf, useColumnView } from "./column-menu";
 
 export type CellKind = "text" | "number" | "date" | "select" | "multiselect" | "checkbox" | "readonly";
@@ -47,6 +48,9 @@ export interface GridColumn<R> {
   sticky?: boolean;
   /** How a worked-out box is calculated, with this row's figures - shown in the formula bar (like Excel). */
   formula?: (row: R) => string | null | undefined;
+  /** On a phone, columns with a number here move right after the first column (1 first), so the
+   *  figures that matter are on screen without swiping. */
+  phone?: number;
   /** Value to sort by (defaults to the shown text, read as a number or date where it looks like one). */
   sortValue?: (row: R) => string | number | null;
 }
@@ -103,7 +107,21 @@ function filterOptions(opts: Option[], text: string): Option[] {
 }
 
 export function DataGrid<R>(props: Props<R>) {
-  const { columns, rowKey } = props;
+  const { rowKey } = props;
+  const phone = usePhone();
+  // On a phone: the important figures next to the name, narrower columns, the first one fixed.
+  const columns = useMemo(() => {
+    const cols = props.columns;
+    if (!phone || !cols.length) return cols;
+    const [first, ...rest] = cols;
+    const front = rest.filter((c) => c.phone).sort((a, b) => a.phone! - b.phone!);
+    const back = rest.filter((c) => !c.phone);
+    const anySticky = cols.some((c) => c.sticky);
+    return [
+      { ...first, sticky: anySticky ? first.sticky : true, width: Math.min(first.width, 118) },
+      ...[...front, ...back].map((c) => ({ ...c, width: Math.min(c.width, c.kind === "checkbox" ? c.width : 132) })),
+    ];
+  }, [props.columns, phone]);
   const all = props.rows;
 
   // ---- sorting / filtering: `view` lists indexes into props.rows, in the order shown ----

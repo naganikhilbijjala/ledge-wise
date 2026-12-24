@@ -71,8 +71,8 @@ export default async function BalancesPage({
             { key: "opening", header: "Opening", align: "right" },
             { key: "dr", header: "Total Debit (In)", align: "right", total: "money" },
             { key: "cr", header: "Total Credit (Out)", align: "right", total: "money" },
-            { key: "balance", header: "Balance", align: "right", total: "drcr" },
-            { key: "meaning", header: "What this means", className: "text-gray-600" },
+            { key: "balance", phone: 1, header: "Balance", align: "right", total: "drcr" },
+            { key: "meaning", phone: 2, header: "What this means", className: "text-gray-600" },
             { key: "rate", header: "Interest %", align: "right", className: "text-gray-500" },
             { key: "interest", header: "Yearly interest", align: "right", total: "money0" },
           ]}

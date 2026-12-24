@@ -6,6 +6,7 @@
  */
 import { useMemo, useState } from "react";
 import { FormulaBar } from "@/components/grid/formula-bar";
+import { usePhone } from "@/lib/use-phone";
 import { applyView, ColumnMenu, distinctValues, HeaderTools, sortKeyOf, useColumnView } from "@/components/grid/column-menu";
 import { fmtDrCr, fmtMoney, fmtQty } from "@/lib/books/format";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,8 @@ export interface TCol {
   width?: number;
   /** How every box in this column is worked out (when the boxes have no `f` of their own). */
   f?: string;
+  /** On a phone, columns with a number here move right after the first column (1 first). */
+  phone?: number;
 }
 
 export interface TCell {
@@ -50,7 +53,7 @@ export interface TRow {
 const cellOf = (c: TCell | string | null | undefined): TCell => (c == null ? { t: "" } : typeof c === "string" ? { t: c } : c);
 
 export function DataTable({
-  columns,
+  columns: allColumns,
   rows,
   countLabel = "row(s)",
   maxHeight = "calc(100vh - 170px)",
@@ -66,6 +69,15 @@ export function DataTable({
   className?: string;
   tableClassName?: string;
 }) {
+  const phone = usePhone();
+  // On a phone the important figures come right after the first column (not when cells span columns).
+  // (Label rows that stretch over several columns then just show their label in the first one.)
+  const reordered = phone && allColumns.some((c) => c.phone);
+  const columns = useMemo(() => {
+    if (!reordered) return allColumns;
+    const [first, ...rest] = allColumns;
+    return [first, ...rest.filter((c) => c.phone).sort((a, b) => a.phone! - b.phone!), ...rest.filter((c) => !c.phone)];
+  }, [allColumns, reordered]);
   const cv = useColumnView();
   const [pick, setPick] = useState<{ row: string; col: string } | null>(null);
   const kindOf = (c: TCol) => c.kind ?? (c.align === "right" ? "number" : "text");
@@ -121,19 +133,20 @@ export function DataTable({
             return null;
           }
           const cell = cellOf(r.cells[c.key]);
-          if (cell.span && cell.span > 1) skip = cell.span - 1;
+          const span = reordered ? undefined : cell.span;
+          if (span && span > 1) skip = span - 1;
           const f = cell.f ?? (cell.t ? c.f : undefined);
           const picked = pick?.row === r.key && pick.col === c.key;
           return (
             <td
               key={c.key}
-              colSpan={cell.span}
+              colSpan={span}
               title={f ? `= ${f}` : undefined}
               onClick={hasFormulas ? () => setPick({ row: r.key, col: c.key }) : undefined}
               className={cn(
                 c.align === "right" && "num",
                 c.align === "center" && "text-center",
-                !cell.span && c.className,
+                !span && c.className,
                 cell.cls,
                 picked && "outline outline-2 -outline-offset-2 outline-amber-500",
               )}
@@ -158,7 +171,7 @@ export function DataTable({
         />
       )}
       <div className="overflow-auto rounded border border-gray-300 bg-white print-full" style={{ maxHeight }}>
-        <table className={cn("sheet w-full", tableClassName)}>
+        <table className={cn("sheet sheet-fix1 w-full", tableClassName)}>
           {columns.some((c) => c.width) && (
             <colgroup>
               {columns.map((c) => (

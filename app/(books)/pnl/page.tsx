@@ -1,4 +1,5 @@
 import { PageHeader } from "@/components/shell";
+import { MoreText } from "@/components/fold";
 import { AutoForm, PrintButton } from "@/components/filters";
 import { loadIndex } from "@/lib/books/load";
 import { FormulaZone } from "@/components/formula-zone";
@@ -102,14 +103,14 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
         <PrintButton />
       </PageHeader>
       {ab !== null && rate !== null && (
-        <div className={cn("mx-4 mb-3 rounded px-3 py-2 text-sm", ab >= rate ? "bg-green-50 text-green-900" : "bg-red-50 text-red-900")}>
+        <MoreText className={cn("mx-4 mb-3 rounded px-3 py-2 text-sm", ab >= rate ? "bg-green-50 text-green-900" : "bg-red-50 text-red-900")}>
           For every ₹100 borrowed the business earns ₹{(ab * 100).toFixed(1)} a year before interest, and pays ₹{(rate * 100).toFixed(1)} a year in interest —{" "}
           {ab >= rate
             ? `the borrowing is paying off (₹${((ab - rate) * 100).toFixed(1)} left over per ₹100).`
             : `the borrowing costs more than it earns (₹${((rate - ab) * 100).toFixed(1)} lost per ₹100 each year).`}{" "}
           To break even, profit before interest must reach ₹{(p.yearlyInterest / 12 / 1e5).toFixed(2)} lakh a month; so far it averages ₹
           {((ab * p.borrowed) / 12 / 1e5).toFixed(2)} lakh.
-        </div>
+        </MoreText>
       )}
       <div className="px-4">
         <FormulaZone>

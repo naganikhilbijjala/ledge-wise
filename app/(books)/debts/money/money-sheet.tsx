@@ -3,6 +3,7 @@
 import { useCallback, useMemo } from "react";
 import { DataGrid, type GridColumn, type Option } from "@/components/grid/data-grid";
 import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
+import { MoreText } from "@/components/fold";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { TXN_TYPES } from "@/lib/books/debts";
 import { fmtDate, fmtMonth, parseUserDate, todayIST } from "@/lib/books/dates";
@@ -113,6 +114,7 @@ export function MoneySheet({
       },
       {
         key: "type",
+        phone: 4,
         header: "Type",
         width: 86,
         kind: "select",
@@ -140,6 +142,7 @@ export function MoneySheet({
       },
       {
         key: "in",
+        phone: 1,
         header: "Money in",
         width: 104,
         kind: "number",
@@ -155,6 +158,7 @@ export function MoneySheet({
       },
       {
         key: "out",
+        phone: 2,
         header: "Paid out",
         width: 104,
         kind: "number",
@@ -217,6 +221,7 @@ export function MoneySheet({
       },
       {
         key: "balance",
+        phone: 3,
         header: "In hand after",
         title: "Money left with Nana after this line (in date order).",
         width: 108,
@@ -251,10 +256,10 @@ export function MoneySheet({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col px-3 pb-2 pt-2">
-      <p className="mb-2 text-sm text-gray-500">
+      <MoreText className="mb-2 text-sm text-gray-500">
         Every time money is sent to Nana, add a <b className="text-green-700">Sent</b> line. Every interest or loan payment is a line too - pick the
         loan, so the Debts list and Interest due update. Newest lines are at the bottom; add new ones on the blank row.
-      </p>
+      </MoreText>
       <DataGrid
         className="flex-1"
         rows={sheet.rows}

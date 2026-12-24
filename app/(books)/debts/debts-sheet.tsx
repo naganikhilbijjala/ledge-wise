@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { DataGrid, type GridColumn, type Option } from "@/components/grid/data-grid";
 import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
+import { MoreText } from "@/components/fold";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { DEBT_KINDS, FREQUENCIES } from "@/lib/books/debts";
 import { fmtDate, parseUserDate, todayIST } from "@/lib/books/dates";
@@ -199,6 +200,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
       },
       {
         key: "owed",
+        phone: 1,
         header: "Still owed",
         width: 112,
         kind: "readonly",
@@ -213,6 +215,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
       },
       {
         key: "rate",
+        phone: 2,
         header: "Rate %",
         title: "Yearly interest. Type 15 for 15%.",
         width: 70,
@@ -272,6 +275,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
       },
       {
         key: "yearly",
+        phone: 3,
         header: "Interest / yr",
         width: 100,
         kind: "readonly",
@@ -282,6 +286,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
       },
       {
         key: "monthly",
+        phone: 4,
         header: "Per month",
         title: "EMI, or the yearly interest spread over 12 months.",
         width: 90,
@@ -396,10 +401,10 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
           <input type="checkbox" checked={showCleared} onChange={(e) => setShowCleared(e.target.checked)} />
           Show cleared loans ({clearedCount})
         </label>
-        <span className="text-gray-500">
+        <MoreText className="min-w-0 flex-1 text-gray-500">
           Add a new loan on the blank row at the bottom. Principal paid is counted from the money log - only type <b>Paid before</b> for older
           repayments. When a loan is fully paid, set Status to Cleared.
-        </span>
+        </MoreText>
       </div>
       <DataGrid
         className="flex-1"

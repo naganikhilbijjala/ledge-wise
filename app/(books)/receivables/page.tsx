@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/shell";
+import { Fold } from "@/components/fold";
 import { AutoForm, PrintButton } from "@/components/filters";
 import { DataTable } from "@/components/data-table";
 import { loadIndex } from "@/lib/books/load";
@@ -41,7 +42,15 @@ export default async function ReceivablesPage({
       >
         <PrintButton />
       </PageHeader>
-      <div className="grid gap-3 px-4 pb-3 sm:grid-cols-4">
+      <Fold
+        className="px-4 pb-3"
+        label={
+          <>
+            To receive <b>{fmtMoney(sum(open), { decimals: 0 })}</b> · Overdue <b className="text-red-700">{fmtMoney(sum(overdue), { decimals: 0 })}</b>
+          </>
+        }
+      >
+      <div className="grid gap-3 pb-3 sm:grid-cols-4">
         {[
           ["Total to receive", sum(open), "", "Total Balance Due of every unpaid bill"],
           ["Overdue", sum(overdue), "text-red-700", "Balance Due of the bills past their Due Date"],
@@ -55,7 +64,7 @@ export default async function ReceivablesPage({
         ))}
       </div>
       {byCustomer.length > 0 && (
-        <div className="no-print flex flex-wrap gap-2 px-4 pb-3 text-sm">
+        <div className="no-print flex flex-wrap gap-2 text-sm">
           <span className="text-gray-500">Owes most:</span>
           {byCustomer.map(([id, v]) => (
             <Link key={id} href={`/receivables?customer=${id}`} className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-900 hover:bg-amber-100">
@@ -64,6 +73,7 @@ export default async function ReceivablesPage({
           ))}
         </div>
       )}
+      </Fold>
       <div className="no-print px-4 pb-3">
         <AutoForm>
           <select name="customer" defaultValue={sp.customer ?? ""} className="field">
@@ -91,14 +101,14 @@ export default async function ReceivablesPage({
           columns={[
             { key: "bill", header: "Bill / Ref No" },
             { key: "date", header: "Bill Date", kind: "date" },
-            { key: "customer", header: "Customer" },
+            { key: "customer", phone: 2, header: "Customer" },
             { key: "commodity", header: "Commodity" },
             { key: "qty", header: "Qty", align: "right" },
-            { key: "amount", header: "Bill Amount", align: "right", total: "money" },
+            { key: "amount", phone: 4, header: "Bill Amount", align: "right", total: "money" },
             { key: "received", header: "Received", align: "right", total: "money" },
-            { key: "balance", header: "Balance Due", align: "right", total: "money", className: "font-medium" },
+            { key: "balance", phone: 1, header: "Balance Due", align: "right", total: "money", className: "font-medium" },
             { key: "due", header: "Due Date", kind: "date" },
-            { key: "overdue", header: "Days Overdue", align: "right" },
+            { key: "overdue", phone: 3, header: "Days Overdue", align: "right" },
             { key: "status", header: "Status" },
             { key: "age", header: "Age", className: "text-gray-600" },
             { key: "collect", header: "Days to Collect", align: "right" },

@@ -102,6 +102,7 @@ export function MastersSheet({ rows, totalOpening, gstAccountId }: { rows: Accou
       },
       {
         key: "group",
+        phone: 2,
         header: "Group",
         width: 140,
         kind: "select",
@@ -196,6 +197,7 @@ export function MastersSheet({ rows, totalOpening, gstAccountId }: { rows: Accou
       },
       {
         key: "balance",
+        phone: 1,
         header: "Balance now",
         width: 130,
         kind: "readonly",
@@ -256,7 +258,7 @@ export function MastersSheet({ rows, totalOpening, gstAccountId }: { rows: Accou
           <Search size={14} className="absolute left-2 top-2 text-gray-400" />
           <input className="field w-52 pl-7" placeholder="Search name..." value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <span className="text-sm text-gray-500">Add a new person, bank or expense head on the blank row at the bottom. Renaming is safe - every entry follows.</span>
+        <span className="hidden text-sm text-gray-500 md:inline">Add a new person, bank or expense head on the blank row at the bottom. Renaming is safe - every entry follows.</span>
         <span className={cn("ml-auto rounded px-2 py-1 text-sm", off === 0 ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700")}>
           Opening balances: {off === 0 ? "Dr = Cr, OK" : `off by ${fmtDrCr(off)}`}
         </span>

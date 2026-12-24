@@ -1,4 +1,5 @@
 import { DebtsTabs } from "@/components/debts-tabs";
+import { MoreText } from "@/components/fold";
 import { DataTable } from "@/components/data-table";
 import { PrintButton } from "@/components/filters";
 import { loadDebts } from "@/lib/books/debts-load";
@@ -44,10 +45,10 @@ export default async function PayoffPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 px-4 pb-3 pt-3">
         <div>
           <h1 className="page-title">Payoff plan</h1>
-          <p className="page-sub">
+          <MoreText className="page-sub">
             Each month the interest and EMIs are paid first; whatever is left goes to the costliest loan (highest rate first). When a loan is
             cleared, its interest goes to the next one.
-          </p>
+          </MoreText>
         </div>
         <PrintButton />
       </div>

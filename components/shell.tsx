@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { UndoButtons } from "@/components/undo-bar";
 import { ThemeToggle } from "@/components/theme";
+import { MoreText } from "@/components/fold";
 import type { UndoState } from "@/lib/books/undo";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
@@ -142,7 +143,7 @@ export function PageHeader({ title, sub, children }: { title: string; sub?: Reac
     <div className="flex flex-wrap items-end justify-between gap-3 px-4 pb-3 pt-4">
       <div>
         <h1 className="page-title">{title}</h1>
-        {sub && <p className="page-sub">{sub}</p>}
+        {sub && <MoreText className="page-sub">{sub}</MoreText>}
       </div>
       {children && <div className="no-print flex flex-wrap items-center gap-2">{children}</div>}
     </div>

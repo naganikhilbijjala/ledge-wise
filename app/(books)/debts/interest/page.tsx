@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DebtsTabs } from "@/components/debts-tabs";
+import { Fold, MoreText } from "@/components/fold";
 import { DataTable, type TCol } from "@/components/data-table";
 import { PrintButton } from "@/components/filters";
 import { loadDebts } from "@/lib/books/debts-load";
@@ -65,10 +66,10 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-end justify-between gap-3 px-4 pb-3 pt-3">
         <div>
           <h1 className="page-title">Interest due</h1>
-          <p className="page-sub">
+          <MoreText className="page-sub">
             When each lender&apos;s interest falls due, worked out on what was owed at the time. Interest lines in the money log tick them off (oldest
             first, or the month in &quot;For month&quot;).
-          </p>
+          </MoreText>
         </div>
         <div className="no-print flex items-center gap-2">
           {fyOptions.map((f) => (
@@ -79,7 +80,16 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
           <PrintButton />
         </div>
       </div>
-      <div className="grid gap-3 px-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+      <Fold
+        className="px-4"
+        label={
+          <>
+            {fmtMonth(month)} due <b>{fmtMoney(thisMonth?.due ?? 0, { decimals: 0 })}</b> · Still to pay{" "}
+            <b className={owingTotal > 0 ? "text-red-700" : "text-green-700"}>{fmtMoney(owingTotal, { decimals: 0 })}</b>
+          </>
+        }
+      >
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
         <div className="rounded border border-gray-200 bg-white p-3">
           <div className="mb-1 text-sm font-semibold text-gray-700">{fmtMonth(month)}</div>
           <div className="grid grid-cols-3 gap-2 text-sm">
@@ -132,6 +142,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
           )}
         </div>
       </div>
+      </Fold>
       <div className="px-4 pt-3">
         <DataTable
           countLabel="loans"
