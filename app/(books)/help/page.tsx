@@ -78,6 +78,12 @@ export default function HelpPage() {
           </li>
         </ul>
 
+        <H>On your phone, as an app</H>
+        <p>
+          Open the menu and tap <b>Install app</b> (it is on the sign-in page too). LedgeWise then has its own icon on the home screen and
+          opens full screen. It shows the same live books, so it still needs the internet.
+        </p>
+
         <H>Cheat sheet</H>
         <div className="overflow-auto rounded border border-gray-300 bg-white">
           <table className="sheet w-full">
