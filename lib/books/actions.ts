@@ -7,7 +7,8 @@ import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { authOptions, liveUser } from "@/lib/auth";
 import { GROUPS, SETTING_GST_ACCOUNT } from "./constants";
-import { isValidISO } from "./dates";
+import { fmtAt, INDIA, isTimeZone, isValidISO } from "./dates";
+import { zoneFor, zoneKey } from "./time-zone";
 import { DEBT_KINDS, FREQUENCIES, readPayoffSettings, SETTING_PAYOFF, TXN_TYPES, type PayoffSettings } from "./debts";
 import { isUndoable, planRestore, redoLastFor, restoreTo, sameSnap, toSnap, undoLastFor } from "./undo";
 
@@ -623,7 +624,6 @@ export async function redoLast(): Promise<Result<{ what: string | null }>> {
   });
 }
 
-const whenFmt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
 function readWhen(iso: string): Date {
   const at = new Date(iso);
@@ -642,10 +642,10 @@ export interface RestorePreview {
 /** What going back to that time would do - changes nothing. */
 export async function previewRestore(iso: string): Promise<Result<RestorePreview>> {
   return run(async () => {
-    await requireUser();
+    const user = await requireUser();
     const at = readWhen(iso);
     const plan = await planRestore(at);
-    return { when: whenFmt.format(at), changes: plan.changes, people: plan.people, records: plan.records };
+    return { when: fmtAt(at, await zoneFor(user.id)), changes: plan.changes, people: plan.people, records: plan.records };
   });
 }
 
@@ -654,8 +654,23 @@ export async function restoreBooks(iso: string): Promise<Result<{ count: number 
   return run(async () => {
     const user = await requireUser();
     const at = readWhen(iso);
-    const count = await restoreTo(user, at, whenFmt.format(at));
+    const count = await restoreTo(user, at, fmtAt(at, await zoneFor(user.id)));
     revalidateAll();
     return { count };
+  });
+}
+
+/** Your own choice: show times in India time (null) or in your time zone. Only changes what you see. */
+export async function setMyTimeZone(zone: string | null): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    const key = zoneKey(user.id);
+    if (!zone || zone === INDIA) await prisma.setting.deleteMany({ where: { key } });
+    else {
+      if (!isTimeZone(zone)) throw new Error("Unknown time zone");
+      await prisma.setting.upsert({ where: { key }, create: { key, value: zone }, update: { value: zone } });
+    }
+    revalidateAll();
+    return { id: key };
   });
 }

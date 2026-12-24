@@ -8,14 +8,11 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { History, Loader2 } from "lucide-react";
 import { previewRestore, restoreBooks, type RestorePreview } from "@/lib/books/actions";
+import { fromZoneInput, toZoneInput, zoneAbbr } from "@/lib/books/dates";
 
 const PICK = "ledgewise:go-back";
 
-/** datetime-local text for a moment, in this computer's time. */
-function localInput(d: Date) {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
+const fromInput = (s: string) => new Date(`${s}:00+05:30`).toISOString();
 
 /** The "Go back to here" button on a history row: the books as they were right after that change. */
 export function GoBackHere({ at }: { at: string }) {
@@ -30,7 +27,9 @@ export function GoBackHere({ at }: { at: string }) {
   );
 }
 
-export function RestorePanel({ floor }: { floor: string | null }) {
+export function RestorePanel({ floor, zone }: { floor: string | null; zone: string }) {
+  const localInput = (d: Date) => toZoneInput(d, zone);
+  const fromInput = (v: string) => fromZoneInput(v, zone).toISOString();
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [when, setWhen] = useState(""); // datetime-local text
@@ -40,7 +39,7 @@ export function RestorePanel({ floor }: { floor: string | null }) {
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const iso = () => exact ?? (when ? new Date(when).toISOString() : "");
+  const iso = () => exact ?? (when ? fromInput(when) : "");
 
   const look = async (at: string) => {
     setBusy(true);
@@ -94,6 +93,7 @@ export function RestorePanel({ floor }: { floor: string | null }) {
           }}
           className="rounded border border-gray-300 px-2 py-1 text-sm"
         />
+        <span className="text-xs text-gray-500">{zoneAbbr(zone)}</span>
         <button
           disabled={!when || busy}
           onClick={() => void look(iso())}

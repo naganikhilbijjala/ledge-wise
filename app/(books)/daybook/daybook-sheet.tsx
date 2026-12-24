@@ -76,6 +76,9 @@ export function DaybookSheet(p: Props) {
     [],
   );
 
+  // Rows already there when the page opened. A new line is dated today (India) - only a line
+  // you have just added carries its date to the next one, for typing several lines of one day.
+  const [opened] = useState(() => new Set(p.rows.map((r) => r.id)));
   const sheet = useSheet<EntryRow>({
     saved: p.rows,
     isEmpty: isEmptyRow,
@@ -83,7 +86,7 @@ export function DaybookSheet(p: Props) {
       key,
       id: null,
       voucherNo: null,
-      date: prev?.date ?? p.today,
+      date: prev?.id && !opened.has(prev.id) ? prev.date : p.today,
       typeId: null,
       fromId: null,
       toId: null,

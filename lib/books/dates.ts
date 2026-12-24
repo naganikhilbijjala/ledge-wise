@@ -103,3 +103,54 @@ export function parseUserDate(input: string, ref: string = todayIST()): string |
   const iso = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
   return isValidISO(iso) ? iso : null;
 }
+
+// ---------------------------------------------------------------- moments (Edit history, logins)
+// Times are shown in India time unless the person chose their own time zone (Settings).
+
+export const INDIA = "Asia/Kolkata";
+
+export function isTimeZone(z: unknown): z is string {
+  if (typeof z !== "string" || !z || z.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat("en-IN", { timeZone: z });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** "IST", "MST", "GMT-7"... */
+export function zoneAbbr(zone: string, at = new Date()): string {
+  if (zone === INDIA) return "IST";
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "short" }).formatToParts(at);
+  return p.find((x) => x.type === "timeZoneName")?.value ?? zone;
+}
+
+/** A moment in the given zone, e.g. "24 Dec 2026, 3:34 am IST". */
+export function fmtAt(d: Date, zone: string = INDIA): string {
+  const f = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: zone });
+  return `${f.format(d)} ${zoneAbbr(zone, d)}`;
+}
+
+/** Minutes the zone is ahead of UTC at that moment (India +330, Phoenix -420). */
+function offsetMinutes(d: Date, zone: string): number {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  return Math.round((asUTC - Math.floor(d.getTime() / 60000) * 60000) / 60000);
+}
+
+/** "YYYY-MM-DDTHH:MM" (a date-time box) for a moment, in the zone. */
+export function toZoneInput(d: Date, zone: string): string {
+  return new Date(d.getTime() + offsetMinutes(d, zone) * 60000).toISOString().slice(0, 16);
+}
+
+/** A date-time box's "YYYY-MM-DDTHH:MM", read in the zone, as a moment. */
+export function fromZoneInput(s: string, zone: string): Date {
+  const guess = new Date(`${s}:00Z`);
+  const first = new Date(guess.getTime() - offsetMinutes(guess, zone) * 60000);
+  return new Date(guess.getTime() - offsetMinutes(first, zone) * 60000);
+}

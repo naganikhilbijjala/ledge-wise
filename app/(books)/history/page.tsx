@@ -3,6 +3,10 @@ import { PageHeader } from "@/components/shell";
 import { DataTable } from "@/components/data-table";
 import { isUndoable, restoreFloor } from "@/lib/books/undo";
 import { GoBackHere, RestorePanel } from "./restore-panel";
+import { fmtAt, zoneAbbr } from "@/lib/books/dates";
+import { zoneFor } from "@/lib/books/time-zone";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 
 type Json = Record<string, unknown> | null;
 
@@ -79,6 +83,8 @@ function changes(before: Json, after: Json, names: Map<string, string>): string 
 }
 
 export default async function HistoryPage() {
+  const session = await getServerSession(authOptions);
+  const zone = await zoneFor(session?.user?.id);
   const [logs, accounts, types, coms, floor, debts] = await Promise.all([
     prisma.auditLog.findMany({ orderBy: [{ at: "desc" }, { id: "desc" }], take: 500 }),
     prisma.account.findMany({ select: { id: true, name: true } }),
@@ -88,18 +94,17 @@ export default async function HistoryPage() {
     prisma.debt.findMany({ select: { id: true, name: true } }),
   ]);
   const names = new Map([...accounts, ...types, ...coms, ...debts].map((x) => [x.id, x.name]));
-  const fmt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
   return (
     <div className="pb-6">
       <PageHeader title="Edit history" sub="Every change to the books - who, when and what (the latest 500). Made a mistake? Press Ctrl+Z on any page, or Undo in the menu." />
       <div className="px-4">
-        <RestorePanel floor={floor ? fmt.format(floor) : null} />
+        <RestorePanel floor={floor ? fmtAt(floor, zone) : null} zone={zone} />
         <DataTable
           countLabel="change(s)"
           empty="Nothing changed yet."
           columns={[
-            { key: "when", header: "When", className: "text-gray-500" },
+            { key: "when", header: `When (${zoneAbbr(zone)})`, className: "text-gray-500" },
             { key: "who", header: "Who" },
             { key: "action", header: "Action" },
             { key: "what", header: "What" },
@@ -109,7 +114,7 @@ export default async function HistoryPage() {
           rows={logs.map((l) => ({
             key: l.id,
             cells: {
-              when: { t: fmt.format(l.at), v: l.at.getTime() },
+              when: { t: fmtAt(l.at, zone), v: l.at.getTime() },
               who: l.userName ?? "-",
               action: {
                 t: l.undoneAt ? `${l.action} (undone)` : l.action,

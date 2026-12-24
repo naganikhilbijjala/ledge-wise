@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { fmtAt, INDIA, zoneAbbr } from "@/lib/books/dates";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
-import { createUser, deleteUser, setGstAccount, updateUser } from "@/lib/books/actions";
+import { createUser, deleteUser, setGstAccount, setMyTimeZone, updateUser } from "@/lib/books/actions";
 
 export function GstAccountPicker({ accounts, current }: { accounts: { id: string; name: string; group: string }[]; current: string | null }) {
   const [msg, setMsg] = useState("");
@@ -53,9 +54,51 @@ type U = {
   lastLoginAt: string | null;
 };
 
-const when = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
-export function UsersPanel({ users, me, googleEnabled }: { users: U[]; me: string; googleEnabled: boolean }) {
+export function TimeZonePicker({ zone }: { zone: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState("");
+  const [here, setHere] = useState<string | null>(null);
+  useEffect(() => setHere(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
+  const local = zone !== INDIA;
+  const pick = (z: string | null) =>
+    start(async () => {
+      const r = await setMyTimeZone(z);
+      setMsg(r.ok ? "Saved" : r.error);
+      router.refresh();
+    });
+  return (
+    <section className="card p-4 text-sm">
+      <h2 className="mb-1 font-semibold">Show times in</h2>
+      <p className="mb-3 text-gray-500">
+        Only for you: the times in Edit history and logins. Dates of entries and &quot;today&quot; always follow India, where the business is.
+      </p>
+      <label className="flex items-center gap-2 py-1">
+        <input type="radio" name="tz" checked={!local} disabled={pending} onChange={() => pick(null)} /> India time (IST)
+      </label>
+      <label className="flex items-center gap-2 py-1">
+        <input type="radio" name="tz" checked={local} disabled={pending || !here || here === INDIA} onChange={() => here && pick(here)} />
+        My local time
+        {local ? (
+          <span className="text-gray-500">
+            - {zone.replace(/_/g, " ")} ({zoneAbbr(zone)}){here && here !== zone && <button className="ml-2 text-amber-700 underline" onClick={() => pick(here)}>use {here.replace(/_/g, " ")} instead</button>}
+          </span>
+        ) : here && here !== INDIA ? (
+          <span className="text-gray-500">- {here.replace(/_/g, " ")} ({zoneAbbr(here)})</span>
+        ) : here === INDIA ? (
+          <span className="text-gray-500">- you are on India time already</span>
+        ) : null}
+      </label>
+      <p className="mt-2 text-xs text-gray-600">
+        Now: {fmtAt(new Date(), zone)}
+        {msg && <span className="ml-2">{msg}</span>}
+      </p>
+    </section>
+  );
+}
+
+export function UsersPanel({ users, me, googleEnabled, zone }: { users: U[]; me: string; googleEnabled: boolean; zone: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState("");
@@ -112,7 +155,7 @@ export function UsersPanel({ users, me, googleEnabled }: { users: U[]; me: strin
                   </button>
                 </td>
                 <td className="text-gray-600">{[u.hasPassword && "password", u.email && "Google"].filter(Boolean).join(" + ") || "-"}</td>
-                <td className="text-gray-600">{u.lastLoginAt ? when.format(new Date(u.lastLoginAt)) : "never"}</td>
+                <td className="text-gray-600">{u.lastLoginAt ? fmtAt(new Date(u.lastLoginAt), zone) : "never"}</td>
                 <td>
                   <input type="checkbox" checked={u.isAdmin} disabled={pending || u.id === me} onChange={(e) => act(() => updateUser(u.id, { isAdmin: e.target.checked }), "Saved")} />
                 </td>

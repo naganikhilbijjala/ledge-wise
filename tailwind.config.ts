@@ -1,6 +1,12 @@
 import type { Config } from "tailwindcss";
 
+// Colours from CSS variables (app/globals.css), so dark mode flips them all in one place.
+const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
+const themed = (name: string) =>
+  Object.fromEntries(SHADES.map((s) => [s, `rgb(var(--c-${name}-${s}) / <alpha-value>)`]));
+
 const config: Config = {
+  darkMode: "class",
   content: [
     "./pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -9,6 +15,13 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        white: "rgb(var(--c-white) / <alpha-value>)",
+        gray: themed("gray"),
+        amber: themed("amber"),
+        red: themed("red"),
+        green: themed("green"),
+        blue: themed("blue"),
+        orange: themed("orange"),
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
