@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Trash2, X } from "lucide-react";
+import { vchLabel } from "@/lib/books/voucher";
 import { checkEntry, gstOf, narrationMissing, type BookType } from "@/lib/books/engine";
 import { addDays, fmtDate, isValidISO } from "@/lib/books/dates";
 import { fmtMoney, parseUserNumber } from "@/lib/books/format";
@@ -183,7 +184,7 @@ export function EntryForm(p: Props) {
     const res = await saveEntry({ id: p.entry?.id ?? null, ...draft });
     setBusy(false);
     if (!res.ok) return setError(res.error);
-    const msg = `${isEdit ? "Saved" : "Added"} V-${String(res.data.voucherNo).padStart(4, "0")}`;
+    const msg = `${isEdit ? "Saved" : "Added"} ${vchLabel(res.data)}`;
     p.onSaved(msg);
     if (again) {
       // keep the date and type for the next line, clear the rest
@@ -195,12 +196,12 @@ export function EntryForm(p: Props) {
 
   const remove = async () => {
     if (!p.entry?.id) return;
-    if (!window.confirm(`Delete V-${String(p.entry.voucherNo).padStart(4, "0")}?\n\nThis cannot be undone (it stays in Edit history).`)) return;
+    if (!window.confirm(`Delete ${vchLabel(p.entry)}?\n\nThis cannot be undone (it stays in Edit history).`)) return;
     setBusy(true);
     const res = await deleteEntry(p.entry.id);
     setBusy(false);
     if (!res.ok) return setError(res.error);
-    p.onSaved(`Deleted V-${String(p.entry.voucherNo).padStart(4, "0")}`);
+    p.onSaved(`Deleted ${vchLabel(p.entry)}`);
     p.onClose();
   };
 
@@ -219,7 +220,7 @@ export function EntryForm(p: Props) {
       >
         <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
           <h2 className="text-base font-semibold">
-            {isEdit ? `Edit V-${String(p.entry!.voucherNo).padStart(4, "0")}` : "New Daybook entry"}
+            {isEdit ? `Edit ${vchLabel(p.entry!)}` : "New Daybook entry"}
           </h2>
           <button type="button" onClick={p.onClose} className="rounded p-1 text-gray-500 hover:bg-gray-100" aria-label="Close">
             <X size={18} />

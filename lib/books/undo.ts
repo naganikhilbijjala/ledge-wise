@@ -13,6 +13,8 @@
 import { randomUUID } from "crypto";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { vchLabel } from "./voucher";
+import { fixNumber } from "./voucher-db";
 
 /** What can be undone, parents before children (the order records are put back in). */
 export const UNDOABLE = ["account", "commodity", "txnType", "setting", "debt", "batch", "entry", "debtTxn"] as const;
@@ -42,12 +44,14 @@ const asSnap = (v: Prisma.JsonValue | null): Snap =>
 
 // Times and who-saved-it don't count as a difference.
 const IGNORE = new Set(["updatedAt", "updatedById", "createdAt"]);
+// Columns added later: a copy saved before then does not have them, which is not a difference.
+const ADDED_LATER = new Set(["needsNarration", "vchSeries", "vchYear", "vchNo"]);
 
 /** Same record contents? */
 export function sameSnap(a: Snap, b: Snap): boolean {
   if (!a || !b) return !a && !b;
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (IGNORE.has(k)) continue;
+    if (IGNORE.has(k) || (ADDED_LATER.has(k) && !(k in a && k in b))) continue;
     if (JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null)) return false;
   }
   return true;
@@ -78,15 +82,16 @@ async function putAll(tx: Tx, puts: Put[]) {
     const data = { ...p.to! };
     delete data.updatedAt;
     await delegate(tx, p.entity).upsert({ where: whereOf(p.entity, p.id), create: data, update: data });
+    if (p.entity === "entry" && !data.vchNo) await fixNumber(tx, p.id);
   }
 }
 
-/** A short name for a record, for the history ("V-0012", "account Ramesh"). */
+/** A short name for a record, for the history ("S-0012", "account Ramesh"). */
 export function describe(e: Entity, s: Snap, id: string): string {
   const v = (k: string) => (s?.[k] == null ? "" : String(s[k]));
   switch (e) {
     case "entry":
-      return s ? `V-${v("voucherNo").padStart(4, "0")}` : "an entry";
+      return s ? vchLabel(s) : "an entry";
     case "account":
       return `account ${v("name") || id}`;
     case "commodity":

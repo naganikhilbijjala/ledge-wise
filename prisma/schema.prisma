@@ -72,6 +72,8 @@ model TxnType {
   needsParty  Boolean  @default(false)
   /// The type and accounts alone do not say what it was for (Other, Other Expense, drawings).
   needsNarration Boolean @default(false)
+  /// Which numbering its entries use: S = sale, P = purchase, V = all others (lib/books/voucher.ts).
+  vchSeries   String   @default("V")
   isActive    Boolean  @default(true)
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
@@ -104,7 +106,12 @@ model Commodity {
 // DAYBOOK sheet: one line per transaction, FROM account -> TO account.
 model Entry {
   id          String     @id @default(cuid())
+  /// Permanent internal number (order of entry). People see vchSeries + vchNo.
   voucherNo   Int        @unique @default(autoincrement())
+  vchSeries   String?
+  /// Year the financial year starts in (2026 = Apr 2026 - Mar 2027); numbers restart each April.
+  vchYear     Int?
+  vchNo       Int?
   date        DateTime   @db.Date
   typeId      String
   type        TxnType    @relation(fields: [typeId], references: [id])
@@ -131,8 +138,17 @@ model Entry {
 
   @@index([date])
   @@index([fromId])
+  @@unique([vchSeries, vchYear, vchNo])
   @@index([toId])
   @@map("book_entries")
+}
+
+/// Last voucher number given out in each series and year ("S-2026"). Only goes up.
+model VoucherCounter {
+  key  String @id
+  last Int
+
+  @@map("book_voucher_counters")
 }
 
 // PROCESSING sheet: one row per milling batch.

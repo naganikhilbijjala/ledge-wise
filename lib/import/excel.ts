@@ -6,6 +6,7 @@
  * formulas is recalculated by lib/books/engine.ts; the workbook's own cached results
  * are returned in `expected` so tests can prove the two agree.
  */
+import { OTHER_SERIES } from "../books/voucher";
 import ExcelJS from "exceljs";
 import { randomUUID } from "crypto";
 import { GROUPS } from "../books/constants";
@@ -31,6 +32,8 @@ const NEEDS_BILL = ["Credit Sale", "Sale Against Advance"];
 const NEEDS_BATCH = ["Mill / Polishing Charge"];
 const NEEDS_PARTY = ["Interest Paid"];
 const NEEDS_NARRATION = ["Other", "Other Expense", "Personal / Household Drawing", "Payment Sent"];
+const SALES = ["Cash Sale", "Credit Sale", "Sale Against Advance"];
+const PURCHASES = ["purchase", "credit purchase"];
 
 export type Raw = string | number | boolean | Date | null;
 
@@ -181,6 +184,7 @@ export async function readWorkbook(path: string, opts: { today: string }): Promi
       needsBatch: NEEDS_BATCH.includes(name),
       needsParty: NEEDS_PARTY.includes(name),
       needsNarration: NEEDS_NARRATION.includes(name),
+      vchSeries: SALES.includes(name) ? "S" : PURCHASES.includes(key(name)) ? "P" : OTHER_SERIES,
       isActive: true,
       sortOrder: r,
     };
@@ -234,6 +238,9 @@ export async function readWorkbook(path: string, opts: { today: string }): Promi
     entries.push({
       id: randomUUID(),
       voucherNo: r - 3,
+      vchSeries: null, // numbered by scripts/import-excel.ts
+      vchYear: null,
+      vchNo: null,
       date,
       typeId: t.id,
       fromId: from.id,

@@ -15,6 +15,7 @@ import { readWorkbook } from "../lib/import/excel";
 import { SETTING_GST_ACCOUNT } from "../lib/books/constants";
 import { todayIST } from "../lib/books/dates";
 import { computeBalances, indexBooks } from "../lib/books/engine";
+import { numberAll, OTHER_SERIES } from "../lib/books/voucher";
 
 async function main() {
   const args = process.argv.slice(2);
@@ -72,8 +73,12 @@ async function main() {
         await tx.batch.createMany({
           data: books.batches.map((b) => ({ ...b, date: b.date ? new Date(b.date) : null })),
         });
+        const seriesOf = new Map(books.types.map((t) => [t.id, t.vchSeries]));
+        const numbered = numberAll(books.entries, (id) => seriesOf.get(id) ?? OTHER_SERIES);
+        await tx.voucherCounter.deleteMany();
+        await tx.voucherCounter.createMany({ data: [...numbered.last].map(([key, last]) => ({ key, last })) });
         await tx.entry.createMany({
-          data: books.entries.map((e) => ({ ...e, date: new Date(e.date) })),
+          data: numbered.entries.map((e) => ({ ...e, date: new Date(e.date) })),
         });
         if (books.gstAccountId) {
           await tx.setting.create({ data: { key: SETTING_GST_ACCOUNT, value: books.gstAccountId } });

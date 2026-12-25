@@ -5,6 +5,7 @@ import { DataGrid, type GridColumn, type Option } from "@/components/grid/data-g
 import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { GROUPS } from "@/lib/books/constants";
+import { OTHER_SERIES, VCH_SERIES } from "@/lib/books/voucher";
 import { deleteTxnType, saveTxnType } from "@/lib/books/actions";
 
 export interface RuleRow extends SheetRow {
@@ -16,6 +17,7 @@ export interface RuleRow extends SheetRow {
   needsBatch: boolean;
   needsParty: boolean;
   needsNarration: boolean;
+  vchSeries: string;
   isActive: boolean;
   used: number;
 }
@@ -26,7 +28,7 @@ export function RulesSheet({ rows }: { rows: RuleRow[] }) {
   const sheet = useSheet<RuleRow>({
     saved: rows,
     isEmpty: (r) => !r.name.trim(),
-    blank: (key) => ({ key, id: null, name: "", fromGroups: [], toGroups: [], needsQty: false, needsBill: false, needsBatch: false, needsParty: false, needsNarration: false, isActive: true, used: 0 }),
+    blank: (key) => ({ key, id: null, name: "", fromGroups: [], toGroups: [], needsQty: false, needsBill: false, needsBatch: false, needsParty: false, needsNarration: false, vchSeries: OTHER_SERIES, isActive: true, used: 0 }),
     save: (r) => saveTxnType({ ...r }),
     remove: deleteTxnType,
     describe: (r) => `transaction type "${r.name}"`,
@@ -71,6 +73,17 @@ export function RulesSheet({ rows }: { rows: RuleRow[] }) {
       flag("needsBatch", "Batch No?", "Check asks for the Batch No (mill charges)"),
       flag("needsParty", "Party?", "Check asks for the Party (e.g. the lender on Interest Paid)"),
       flag("needsNarration", "Narration?", "Check asks for a narration - where the type alone does not say what it was for", 80),
+      {
+        key: "series",
+        header: "Numbering",
+        title: "Which numbers its Daybook entries get: S-0001, P-0001 or V-0001. A change here is for new entries only.",
+        width: 116,
+        kind: "select",
+        text: (r) => VCH_SERIES.find((s) => s.value === r.vchSeries)?.label ?? "",
+        value: (r) => r.vchSeries,
+        options: () => VCH_SERIES.map((s) => ({ ...s })),
+        choose: (r, v) => ({ ...r, vchSeries: (v as string) || OTHER_SERIES }),
+      },
       flag("isActive", "Active", "Untick to hide from the Daybook dropdown", 56),
       { key: "used", header: "Entries", width: 64, kind: "readonly", align: "right", text: (r) => (r.used ? String(r.used) : "") },
     ];

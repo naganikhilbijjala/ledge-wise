@@ -49,6 +49,8 @@
 - Account groups: Cash, Bank, Customer, Farmer / Supplier, Mill / Service, Purchase, Expense, Income,
   Capital / Loan, Other, Lender, Investment, Borrower.
 - Transaction types (Rules page) list which groups are allowed on FROM / TO. The Check column only warns.
+- Voucher numbers (`lib/books/voucher.ts`): three series, S sale / P purchase / V others (`TxnType.vchSeries`, Rules page), each
+  from 1 every 1 April. Given out by `VoucherCounter`, never reused. `Entry.voucherNo` is the internal running number, not shown.
 - Narration is optional unless the type has `needsNarration` (Rules page, "Narration?"). The Check column warns; the entry
   form will not save without it. Entries up to `LAST_VOUCHER_BEFORE_NARRATION` are never asked.
 - GST: one GST % per line, posted to the single GST account chosen in Settings.

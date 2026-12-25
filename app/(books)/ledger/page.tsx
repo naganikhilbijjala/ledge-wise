@@ -8,6 +8,7 @@ import { GROUPS, balanceMeaning } from "@/lib/books/constants";
 import { computeLedger } from "@/lib/books/engine";
 import { fmtDate, isValidISO } from "@/lib/books/dates";
 import { fmtDrCr, fmtMoney, fmtQty } from "@/lib/books/format";
+import { vchLabel } from "@/lib/books/voucher";
 
 /** A balance in the column of its own side: Dr under Debit, Cr under Credit ("-" in both when it is nil). */
 function onSide(balance: number, f?: string) {
@@ -114,7 +115,7 @@ export default async function LedgerPage({
                 key: r.entry.id,
                 cells: {
                   date: fmtDate(r.entry.date),
-                  vch: { t: `V-${String(r.entry.voucherNo).padStart(4, "0")}`, v: r.entry.voucherNo },
+                  vch: vchLabel(r.entry),
                   type: ix.type.get(r.entry.typeId)?.name ?? "",
                   other: r.other
                     ? {

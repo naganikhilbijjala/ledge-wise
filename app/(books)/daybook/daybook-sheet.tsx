@@ -10,11 +10,12 @@ import { checkEntry, gstOf, type BookType } from "@/lib/books/engine";
 import { addDays, fmtDate, fmtMonth, parseUserDate } from "@/lib/books/dates";
 import { fm2, fmtMoney, fmtQty, fq, parseUserNumber } from "@/lib/books/format";
 import { deleteEntry, saveEntry } from "@/lib/books/actions";
+import { vchLabel, type VchNumber } from "@/lib/books/voucher";
 import { cn } from "@/lib/utils";
 import { applyType, fromChoices, partyChoices, setFrom, setTo, toChoices, type Acc } from "./entry-logic";
 import { EntryForm } from "./entry-form";
 
-export interface EntryRow extends SheetRow {
+export interface EntryRow extends SheetRow, VchNumber {
   voucherNo: number | null;
   date: string | null;
   typeId: string | null;
@@ -86,6 +87,9 @@ export function DaybookSheet(p: Props) {
       key,
       id: null,
       voucherNo: null,
+      vchSeries: null,
+      vchYear: null,
+      vchNo: null,
       date: prev?.id && !opened.has(prev.id) ? prev.date : p.today,
       typeId: null,
       fromId: null,
@@ -101,10 +105,12 @@ export function DaybookSheet(p: Props) {
     }),
     save: async (r, newId) => {
       const res = await saveEntry({ ...r, newId });
-      return res.ok ? { ok: true, data: { id: res.data.id, patch: { voucherNo: res.data.voucherNo } } } : res;
+      if (!res.ok) return res;
+      const { id, ...patch } = res.data;
+      return { ok: true, data: { id, patch } };
     },
     remove: deleteEntry,
-    describe: (r) => `voucher V-${String(r.voucherNo).padStart(4, "0")}`,
+    describe: (r) => `voucher ${vchLabel(r)}`,
   });
 
   // Cascading dropdowns: the Transaction Type decides which accounts FROM / TO may list.
@@ -137,9 +143,10 @@ export function DaybookSheet(p: Props) {
       {
         key: "vch",
         header: "Vch No",
+        title: "S = sale, P = purchase, V = all others. Each is numbered on its own and starts again every 1 April.",
         width: 74,
         kind: "readonly",
-        text: (r) => (r.voucherNo ? `V-${String(r.voucherNo).padStart(4, "0")}` : ""),
+        text: (r) => vchLabel(r),
       },
       {
         key: "type",
@@ -339,7 +346,7 @@ export function DaybookSheet(p: Props) {
       if (problemsOnly && check(r) === "OK") return false;
       if (!needle) return true;
       const hay = [
-        r.voucherNo ? `v-${String(r.voucherNo).padStart(4, "0")}` : "",
+        vchLabel(r),
         fmtDate(r.date),
         types.get(r.typeId ?? "")?.name,
         acc.get(r.fromId ?? "")?.name,

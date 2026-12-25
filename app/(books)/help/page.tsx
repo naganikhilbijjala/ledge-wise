@@ -50,6 +50,10 @@ export default function HelpPage() {
             lines.
           </li>
           <li>
+            <b>Vch No</b> fills itself: sales are S-0001, S-0002..., purchases P-0001..., everything else V-0001... All start again from 1
+            every 1 April. A deleted number is not used again.
+          </li>
+          <li>
             <b>Narration</b> is optional for sales, purchases, payments and other clear entries. It is needed for Other, Other Expense,
             Drawings and Payment Sent: write what it was for.
           </li>

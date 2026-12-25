@@ -41,6 +41,7 @@ export async function loadBooks(): Promise<Books> {
       needsBatch: t.needsBatch,
       needsParty: t.needsParty,
       needsNarration: t.needsNarration,
+      vchSeries: t.vchSeries,
       isActive: t.isActive,
       sortOrder: t.sortOrder,
     })),
@@ -56,6 +57,9 @@ export async function loadBooks(): Promise<Books> {
     entries: entries.map((e) => ({
       id: e.id,
       voucherNo: e.voucherNo,
+      vchSeries: e.vchSeries,
+      vchYear: e.vchYear,
+      vchNo: e.vchNo,
       date: toISO(e.date),
       typeId: e.typeId,
       fromId: e.fromId,

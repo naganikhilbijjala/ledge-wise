@@ -38,6 +38,7 @@ const type = (id: string, from: string[], to: string[], extra: Partial<BookType>
   needsBatch: false,
   needsParty: false,
   needsNarration: false,
+  vchSeries: "V",
   isActive: true,
   sortOrder: 0,
   ...extra,
@@ -46,6 +47,9 @@ let v = 0;
 const entry = (date: string, typeId: string, fromId: string, toId: string, amount: number, extra: Partial<BookEntry> = {}): BookEntry => ({
   id: `e${++v}`,
   voucherNo: v,
+  vchSeries: null,
+  vchYear: null,
+  vchNo: null,
   date,
   typeId,
   fromId,

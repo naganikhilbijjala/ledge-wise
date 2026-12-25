@@ -11,6 +11,7 @@
 import { LAST_VOUCHER_BEFORE_NARRATION } from "./constants";
 import { addDays, daysBetween, monthEnd, monthStart, monthKey } from "./dates";
 import { round2 } from "./format";
+import type { VchNumber } from "./voucher";
 
 // ---------------------------------------------------------------- types
 
@@ -39,6 +40,7 @@ export interface BookType {
   needsBatch: boolean;
   needsParty: boolean;
   needsNarration: boolean;
+  vchSeries: string;
   isActive: boolean;
   sortOrder: number;
 }
@@ -53,7 +55,7 @@ export interface BookCommodity {
   sortOrder: number;
 }
 
-export interface BookEntry {
+export interface BookEntry extends VchNumber {
   id: string;
   voucherNo: number;
   date: string;

@@ -1,3 +1,4 @@
+import { vchLabel } from "@/lib/books/voucher";
 import ExcelJS from "exceljs";
 import { getServerSession } from "next-auth";
 import { authOptions, liveUser } from "@/lib/auth";
@@ -41,7 +42,7 @@ export async function GET(req: Request) {
     const g = gstOf(e);
     const c = e.commodityId ? ix.commodity.get(e.commodityId) : undefined;
     day.addRow([
-      d(e.date), `V-${String(e.voucherNo).padStart(4, "0")}`, ix.type.get(e.typeId)?.name, name(e.fromId), name(e.toId), e.amount,
+      d(e.date), vchLabel(e), ix.type.get(e.typeId)?.name, name(e.fromId), name(e.toId), e.amount,
       e.gstRate, g || null, g ? e.amount + g : null, e.billNo, name(e.partyId), c?.name, e.qty, e.qty ? c?.unit : null,
       e.qty ? e.amount / e.qty : null, e.narration,
     ]);

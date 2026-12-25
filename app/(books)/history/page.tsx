@@ -12,6 +12,8 @@ type Json = Record<string, unknown> | null;
 
 const LABELS: Record<string, string> = {
   date: "Date",
+  vchSeries: "Numbering",
+  vchNo: "Vch No",
   amount: "Amount",
   gstRate: "GST %",
   gstOverride: "GST (Rs)",

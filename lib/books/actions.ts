@@ -9,6 +9,8 @@ import { authOptions, liveUser } from "@/lib/auth";
 import { GROUPS, SETTING_GST_ACCOUNT } from "./constants";
 import { fmtAt, INDIA, isTimeZone, isValidISO } from "./dates";
 import { zoneFor, zoneKey } from "./time-zone";
+import { isSeries, OTHER_SERIES, vchLabel, type VchNumber } from "./voucher";
+import { numberFor } from "./voucher-db";
 import { DEBT_KINDS, FREQUENCIES, readPayoffSettings, SETTING_PAYOFF, TXN_TYPES, type PayoffSettings } from "./debts";
 import { isUndoable, planRestore, redoLastFor, restoreTo, sameSnap, toSnap, undoLastFor } from "./undo";
 
@@ -99,7 +101,7 @@ export interface EntryInput {
   narration: string | null;
 }
 
-export async function saveEntry(input: EntryInput): Promise<Result<{ id: string; voucherNo: number }>> {
+export async function saveEntry(input: EntryInput): Promise<Result<{ id: string; voucherNo: number } & VchNumber>> {
   return run(async () => {
     const user = await requireUser();
     if (!input.date || !isValidISO(input.date)) throw new Error("Enter a valid date");
@@ -122,18 +124,30 @@ export async function saveEntry(input: EntryInput): Promise<Result<{ id: string;
       narration: clean(input.narration),
       updatedById: user.id,
     };
+    const { typeId, date } = input;
+    const reply = (e: { id: string; voucherNo: number } & VchNumber) => ({
+      id: e.id,
+      voucherNo: e.voucherNo,
+      vchSeries: e.vchSeries,
+      vchYear: e.vchYear,
+      vchNo: e.vchNo,
+    });
     const id = input.id || (await sentBefore(input.newId, (x) => prisma.entry.count({ where: { id: x } })));
     if (id) {
       const before = await prisma.entry.findUniqueOrThrow({ where: { id } });
-      const e = await prisma.entry.update({ where: { id }, data });
-      await audit(user, "update", "entry", e.id, `Changed V-${String(e.voucherNo).padStart(4, "0")}`, before, e);
+      const e = await prisma.$transaction(async (tx) =>
+        tx.entry.update({ where: { id }, data: { ...data, ...(await numberFor(tx, typeId, date, before)) } }),
+      );
+      await audit(user, "update", "entry", e.id, `Changed ${vchLabel(e)}`, before, e);
       revalidateAll();
-      return { id: e.id, voucherNo: e.voucherNo };
+      return reply(e);
     }
-    const e = await prisma.entry.create({ data: { ...data, id: input.newId, createdById: user.id } });
-    await audit(user, "create", "entry", e.id, `Added V-${String(e.voucherNo).padStart(4, "0")}`, undefined, e);
+    const e = await prisma.$transaction(async (tx) =>
+      tx.entry.create({ data: { ...data, ...(await numberFor(tx, typeId, date)), id: input.newId, createdById: user.id } }),
+    );
+    await audit(user, "create", "entry", e.id, `Added ${vchLabel(e)}`, undefined, e);
     revalidateAll();
-    return { id: e.id, voucherNo: e.voucherNo };
+    return reply(e);
   });
 }
 
@@ -141,7 +155,7 @@ export async function deleteEntry(id: string): Promise<Result> {
   return run(async () => {
     const user = await requireUser();
     const before = await prisma.entry.delete({ where: { id } });
-    await audit(user, "delete", "entry", id, `Deleted V-${String(before.voucherNo).padStart(4, "0")}`, before);
+    await audit(user, "delete", "entry", id, `Deleted ${vchLabel(before)}`, before);
     revalidateAll();
     return { id };
   });
@@ -331,6 +345,7 @@ export interface TxnTypeInput {
   needsBatch: boolean;
   needsParty: boolean;
   needsNarration: boolean;
+  vchSeries: string;
   isActive: boolean;
 }
 
@@ -349,6 +364,7 @@ export async function saveTxnType(input: TxnTypeInput): Promise<Result> {
       needsBatch: !!input.needsBatch,
       needsParty: !!input.needsParty,
       needsNarration: !!input.needsNarration,
+      vchSeries: isSeries(input.vchSeries) ? input.vchSeries : OTHER_SERIES,
       isActive: input.isActive !== false,
     };
     if (input.id) {
