@@ -33,6 +33,10 @@
 - `lib/import/excel.ts` + `scripts/import-excel.ts` - workbook import.
 - DB tables are prefixed `book_*`; the `User` table is shared with the old app.
 
+## Bank statements
+- `/statements`: PDF / Excel files kept in `book_bank_statements` (4 MB each: Vercel refuses requests over 4.5 MB). Upload, download
+  and delete are routes in `app/api/statements`; checks in `lib/statements.ts`. Stored only - nothing is read into the books.
+
 ## Phone app
 - Installable web app: `app/manifest.ts`, icons in `public/icons` (made from `app/icon.svg`), "Install app" button in
   `components/install-app.tsx` (menu + login page; phones only, hidden once installed). No service worker on

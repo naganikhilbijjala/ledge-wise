@@ -274,3 +274,22 @@ model DebtTxn {
   @@index([debtId])
   @@map("book_debt_txns")
 }
+
+/// Bank statement files (PDF / Excel, up to 4 MB), kept to check the Daybook against (Bank statements page).
+model BankStatement {
+  id           String   @id @default(cuid())
+  /// Name of the Bank account it belongs to.
+  bank         String
+  fileName     String
+  type         String
+  size         Int
+  /// Password protected: cannot be read without its password.
+  locked       Boolean  @default(false)
+  sha256       String   @unique
+  data         Bytes
+  uploadedById String?
+  uploadedBy   String
+  createdAt    DateTime @default(now())
+
+  @@map("book_bank_statements")
+}
