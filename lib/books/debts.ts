@@ -34,6 +34,8 @@ export interface DebtRec {
   status: string;
   clearedOn: string | null;
   accountId: string | null;
+  /** Lent out only: the loan this money pays back when it returns. */
+  coversId: string | null;
   notes: string | null;
   sortOrder: number;
 }
@@ -436,6 +438,41 @@ export interface PayoffDebt {
   balance: number;
   rate: number;
   emi: number | null;
+}
+
+export interface CoveredLoan {
+  /** Who the money was lent to (the Lent out row). */
+  lent: string;
+  loan: string;
+  amount: number;
+}
+
+/**
+ * The loans the payoff plan has to clear. Money lent out that "covers" a loan is taken off it:
+ * the borrower's interest and repayment go to that loan. Money lent out with no loan named is ignored.
+ */
+export function payoffInput(rows: DebtRow[], includeOverdrafts: boolean): { debts: PayoffDebt[]; covered: CoveredLoan[] } {
+  const live = rows.filter((r) => r.debt.status !== "Cleared" && r.remaining > 0.5);
+  const debts: PayoffDebt[] = live
+    .filter((r) => isOwed(r.debt) && (includeOverdrafts || r.debt.kind !== "Overdraft"))
+    .map((r) => ({
+      id: r.debt.id,
+      name: r.debt.name,
+      kind: r.debt.kind,
+      balance: r.remaining,
+      rate: r.debt.rate,
+      emi: r.debt.frequency === "EMI" ? r.debt.emi : null,
+    }));
+  const covered: CoveredLoan[] = [];
+  for (const r of live) {
+    if (isOwed(r.debt) || !r.debt.coversId) continue;
+    const loan = debts.find((d) => d.id === r.debt.coversId);
+    const amount = loan ? Math.min(loan.balance, r.remaining) : 0;
+    if (!loan || amount <= 0.5) continue;
+    loan.balance -= amount;
+    covered.push({ lent: r.debt.name, loan: loan.name, amount });
+  }
+  return { debts: debts.filter((d) => d.balance > 0.5), covered };
 }
 
 export interface PayoffResult {

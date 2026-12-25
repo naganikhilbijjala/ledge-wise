@@ -8,6 +8,7 @@ import {
   fundLedger,
   interestDue,
   owedByAccount,
+  payoffInput,
   simulatePayoff,
   type DebtRec,
   type DebtTxnRec,
@@ -29,6 +30,7 @@ const debt = (p: Partial<DebtRec> & { id: string }): DebtRec => ({
   status: "Active",
   clearedOn: null,
   accountId: null,
+  coversId: null,
   notes: null,
   sortOrder: 0,
   ...p,
@@ -158,6 +160,27 @@ describe("payoff plan", () => {
     expect(res.months).toBe(when.get("cheap"));
     expect(res.months).toBe(7); // 2 lakh + about 7k interest at 30k a month
     expect(res.totalInterest).toBeGreaterThan(0);
+  });
+  it("money lent out that covers a loan is taken off it; other lent money is ignored", () => {
+    const rows = computeDebts(
+      [
+        debt({ id: "upender", amount: 600000 }),
+        debt({ id: "od", amount: 1000000, kind: "Overdraft" }),
+        debt({ id: "mama", amount: 600000, kind: "Lent out", coversId: "upender" }),
+        debt({ id: "sid", amount: 500000, kind: "Lent out", coversId: "od" }),
+        debt({ id: "loose", amount: 100000, kind: "Lent out" }),
+        debt({ id: "back", amount: 100000, kind: "Lent out", coversId: "od", status: "Cleared" }),
+      ],
+      [txn({ date: "2026-12-01", type: "Principal", amount: 200000, debtId: "sid" })], // 2 lakh of it came back
+    );
+    const r = payoffInput(rows, true);
+    expect(r.debts.map((d) => [d.id, d.balance])).toEqual([["od", 700000]]);
+    expect(r.covered).toEqual([
+      { lent: "mama", loan: "upender", amount: 600000 },
+      { lent: "sid", loan: "od", amount: 300000 },
+    ]);
+    expect(payoffInput(rows, false)).toEqual({ debts: [], covered: [{ lent: "mama", loan: "upender", amount: 600000 }] });
+    expect(debtTotals(rows).owed).toBe(1600000); // still owed in full on the Debts list
   });
   it("not enough money to cover the interest: never clears", () => {
     const res = simulatePayoff([{ id: "a", name: "A", kind: "Overdraft", balance: 1000000, rate: 0.12, emi: null }], 5000);

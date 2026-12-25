@@ -56,6 +56,7 @@ const LABELS: Record<string, string> = {
   status: "Status",
   clearedOn: "Cleared on",
   accountId: "Account",
+  coversId: "Covers loan",
   type: "Type",
   person: "Person",
   debtId: "Debt",

@@ -45,7 +45,7 @@ const asSnap = (v: Prisma.JsonValue | null): Snap =>
 // Times and who-saved-it don't count as a difference.
 const IGNORE = new Set(["updatedAt", "updatedById", "createdAt"]);
 // Columns added later: a copy saved before then does not have them, which is not a difference.
-const ADDED_LATER = new Set(["needsNarration", "vchSeries", "vchYear", "vchNo"]);
+const ADDED_LATER = new Set(["needsNarration", "vchSeries", "vchYear", "vchNo", "coversId"]);
 
 /** Same record contents? */
 export function sameSnap(a: Snap, b: Snap): boolean {

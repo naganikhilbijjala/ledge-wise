@@ -44,6 +44,7 @@ export default async function DebtsPage() {
     status: r.debt.status,
     clearedOn: r.debt.clearedOn,
     accountId: r.debt.accountId,
+    coversId: r.debt.coversId,
     notes: r.debt.notes,
     principalLogged: r.principalLogged,
     interestPaid: r.interestPaid,

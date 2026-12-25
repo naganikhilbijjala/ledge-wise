@@ -28,6 +28,7 @@ export async function loadDebts(): Promise<{ debts: DebtRec[]; txns: DebtTxnRec[
       status: d.status,
       clearedOn: d.clearedOn ? toISO(d.clearedOn) : null,
       accountId: d.accountId,
+      coversId: d.coversId,
       notes: d.notes,
       sortOrder: d.sortOrder,
     })),

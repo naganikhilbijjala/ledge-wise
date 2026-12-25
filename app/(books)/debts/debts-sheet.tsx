@@ -26,6 +26,7 @@ export interface DebtRowUI extends SheetRow {
   status: string;
   clearedOn: string | null;
   accountId: string | null;
+  coversId: string | null;
   notes: string | null;
   // from the money log (read only)
   principalLogged: number;
@@ -78,6 +79,15 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
   );
   const accountName = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
 
+  const loanName = useMemo(() => new Map(rows.map((r) => [r.id, r.name])), [rows]);
+  const loanOptions = useMemo<Option[]>(
+    () => [
+      { value: "", label: "(none)" },
+      ...rows.filter((r) => r.id && r.kind !== "Lent out" && live(r)).map((r) => ({ value: r.id!, label: r.name, hint: fmtMoney(owedOf(r), { decimals: 0 }) })),
+    ],
+    [rows],
+  );
+
   const sheet = useSheet<DebtRowUI>({
     saved: rows,
     isEmpty: (r) => !r.name.trim(),
@@ -98,6 +108,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
       status: "Active",
       clearedOn: null,
       accountId: null,
+      coversId: null,
       notes: null,
       principalLogged: 0,
       interestPaid: 0,
@@ -121,6 +132,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         status: r.status,
         clearedOn: r.clearedOn,
         accountId: r.accountId,
+        coversId: r.coversId,
         notes: r.notes,
       }),
     remove: deleteDebt,
@@ -362,6 +374,18 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         choose: (r, v) => ({ ...r, accountId: (v as string) || null }),
       },
       {
+        key: "covers",
+        header: "Covers loan",
+        title: "Lent out only: the loan this money will pay back when it returns. The payoff plan then leaves that much of the loan out.",
+        width: 150,
+        kind: "select",
+        readOnly: (r) => r.kind !== "Lent out",
+        text: (r) => (r.kind === "Lent out" && r.coversId ? loanName.get(r.coversId) ?? "" : ""),
+        value: (r) => r.coversId ?? "",
+        options: () => loanOptions,
+        choose: (r, v) => ({ ...r, coversId: (v as string) || null }),
+      },
+      {
         key: "notes",
         header: "Notes",
         width: 280,
@@ -370,7 +394,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         parse: (r, s) => ({ ...r, notes: s.trim() || null }),
       },
     ],
-    [accountName, accountOptions],
+    [accountName, accountOptions, loanName, loanOptions],
   );
 
   const display = useMemo(() => {

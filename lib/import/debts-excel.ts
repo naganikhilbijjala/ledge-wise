@@ -161,12 +161,12 @@ export async function readDebtsWorkbook(file: string, accounts: { id: string; na
   const taken = new Set<string>();
   // sheet figures, so Paid before can be set once the log is read
   const target = new Map<string, number>(); // id -> still owed per the workbook
-  const add = (d: Omit<DebtRec, "id" | "sortOrder" | "accountId"> & { accountName?: string }, owedNow: number) => {
+  const add = (d: Omit<DebtRec, "id" | "sortOrder" | "accountId" | "coversId"> & { accountName?: string }, owedNow: number) => {
     let name = d.name.replace(/\s+/g, " ").trim();
     if (taken.has(name)) name = `${name} (cleared)`;
     taken.add(name);
     const { accountName, ...rest } = d;
-    const rec: DebtRec = { ...rest, name, id: randomUUID(), sortOrder: debts.length + 1, accountId: accountFor(accountName ?? name) };
+    const rec: DebtRec = { ...rest, name, id: randomUUID(), sortOrder: debts.length + 1, accountId: accountFor(accountName ?? name), coversId: null };
     debts.push(rec);
     target.set(rec.id, owedNow);
     return rec;

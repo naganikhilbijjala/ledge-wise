@@ -237,6 +237,8 @@ model Debt {
   clearedOn  DateTime? @db.Date
   /// The lender / bank account in the books, for the Loans check.
   accountId  String?
+  /// Lent out only: id of the loan this money pays back when it returns. The payoff plan leaves that much out.
+  coversId   String?
   notes      String?
   sortOrder  Int       @default(0)
   createdAt  DateTime  @default(now())

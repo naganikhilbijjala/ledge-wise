@@ -510,6 +510,7 @@ export interface DebtInput {
   status: string;
   clearedOn: string | null;
   accountId: string | null;
+  coversId: string | null;
   notes: string | null;
 }
 
@@ -540,6 +541,7 @@ export async function saveDebt(input: DebtInput): Promise<Result> {
       status: input.status === "Cleared" ? "Cleared" : "Active",
       clearedOn: input.clearedOn ? new Date(input.clearedOn) : null,
       accountId: input.accountId || null,
+      coversId: input.kind === "Lent out" ? input.coversId || null : null,
       notes: clean(input.notes),
     };
     const id = input.id || (await sentBefore(input.newId, (x) => prisma.debt.count({ where: { id: x } })));

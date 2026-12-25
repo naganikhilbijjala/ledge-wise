@@ -68,6 +68,8 @@
 - Interest due: dues from frequency + due month, on what was owed at the start of that month; interest lines clear the
   oldest due first (or `forMonth`). Overdraft / Bank loan: any payment in the month pays it (the bank's figure).
   EMI months with nothing logged are "unlogged", not owing.
+- `Debt.coversId` (Lent out rows, "Covers loan"): the loan that money pays back when it returns. Only the payoff plan uses it
+  (`payoffInput` takes the amount off that loan); the Debts list and the Loans page still show the loan in full.
 - Loans page (`/loans`, "Check against books") compares lender balances with the debts linked by `Debt.accountId`.
   `Account.debtsSheetBalance` is no longer used (kept in the DB).
 - `npm run import:debts -- "Debts.xlsx"` - dry run; `--replace` wipes and reloads only the debt tables.

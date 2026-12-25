@@ -3,7 +3,7 @@ import { MoreText } from "@/components/fold";
 import { DataTable } from "@/components/data-table";
 import { PrintButton } from "@/components/filters";
 import { loadDebts } from "@/lib/books/debts-load";
-import { avalancheOrder, computeDebts, fmtDuration, isOwed, monthAfter, simulatePayoff, type PayoffDebt } from "@/lib/books/debts";
+import { avalancheOrder, computeDebts, fmtDuration, monthAfter, payoffInput, simulatePayoff } from "@/lib/books/debts";
 import { fmtMonth, todayIST } from "@/lib/books/dates";
 import { fmtMoney, fmtPct } from "@/lib/books/format";
 import { cn } from "@/lib/utils";
@@ -14,16 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function PayoffPage() {
   const { debts, txns, payoff } = await loadDebts();
   const today = todayIST();
-  const rows = computeDebts(debts, txns).filter((r) => r.debt.status !== "Cleared" && isOwed(r.debt) && r.remaining > 0.5);
-  const included = rows.filter((r) => payoff.includeOverdrafts || r.debt.kind !== "Overdraft");
-  const input: PayoffDebt[] = included.map((r) => ({
-    id: r.debt.id,
-    name: r.debt.name,
-    kind: r.debt.kind,
-    balance: r.remaining,
-    rate: r.debt.rate,
-    emi: r.debt.frequency === "EMI" ? r.debt.emi : null,
-  }));
+  const { debts: input, covered } = payoffInput(computeDebts(debts, txns), payoff.includeOverdrafts);
   const available = payoff.incomes.reduce((s, i) => s + i.monthly, 0);
   const plan = simulatePayoff(input, available);
   const scenarios = [available, ...payoff.scenarios.filter((x) => Math.round(x) !== Math.round(available))].map((amt) => ({ amt, res: simulatePayoff(input, amt) }));
@@ -101,6 +92,13 @@ export default async function PayoffPage() {
               </>
             )}
           </div>
+          {covered.length > 0 && (
+            <p className="mt-2 text-xs text-gray-500">
+              <b>{fmtMoney(covered.reduce((s, c) => s + c.amount, 0), { decimals: 0 })}</b> is left out of this plan, because money lent to
+              others will pay it: {covered.map((c) => `${fmtMoney(c.amount, { decimals: 0 })} of ${c.loan} (${c.lent})`).join(", ")}. This
+              counts on them paying the interest and the money back. If one stops, clear its &quot;Covers loan&quot; box on the Debts list.
+            </p>
+          )}
           {!payoff.includeOverdrafts && <p className="mt-2 text-xs text-gray-500">Bank overdrafts are left out (they are working capital).</p>}
         </div>
       </div>
