@@ -45,7 +45,10 @@ export interface TCell {
 export interface TRow {
   key: string;
   cls?: string;
-  /** "top" / "bottom" rows (opening, closing balance) stay put and are never filtered. */
+  /**
+   * "top" / "bottom" rows (opening, closing balance) stay put and are never filtered.
+   * Bottom rows are the footer, always in view; the usual count / totals row then shows only while rows are filtered out.
+   */
   pin?: "top" | "bottom";
   cells: Record<string, TCell | string | null | undefined>;
 }
@@ -199,7 +202,6 @@ export function DataTable({
           <tbody>
             {top.map(renderRow)}
             {shown.map(renderRow)}
-            {bottom.map(renderRow)}
             {body.length === 0 && (
               <tr>
                 <td colSpan={columns.length} className="py-6 text-center text-gray-500">
@@ -208,20 +210,23 @@ export function DataTable({
               </tr>
             )}
           </tbody>
-          <tfoot>
-            <tr>
-              {columns.map((c, i) => (
-                <td key={c.key} className={cn(c.align === "right" && "num")}>
-                  {i === 0 ? (
-                    <span>
-                      {cv.active && shown.length !== body.length ? `${shown.length} of ${body.length}` : body.length} {countLabel}
-                    </span>
-                  ) : hasTotals && c.total ? (
-                    totalOf(c)
-                  ) : null}
-                </td>
-              ))}
-            </tr>
+          <tfoot className={cn(bottom.length > 0 && "foot-rows")}>
+            {(!bottom.length || shown.length !== body.length) && (
+              <tr>
+                {columns.map((c, i) => (
+                  <td key={c.key} className={cn(c.align === "right" && "num")}>
+                    {i === 0 ? (
+                      <span>
+                        {shown.length !== body.length ? `${shown.length} of ${body.length}` : body.length} {countLabel}
+                      </span>
+                    ) : hasTotals && c.total ? (
+                      totalOf(c)
+                    ) : null}
+                  </td>
+                ))}
+              </tr>
+            )}
+            {bottom.map(renderRow)}
           </tfoot>
         </table>
       </div>

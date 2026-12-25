@@ -9,6 +9,12 @@ import { computeLedger } from "@/lib/books/engine";
 import { fmtDate, isValidISO } from "@/lib/books/dates";
 import { fmtDrCr, fmtMoney, fmtQty } from "@/lib/books/format";
 
+/** A balance in the column of its own side: Dr under Debit, Cr under Credit ("-" in both when it is nil). */
+function onSide(balance: number, f?: string) {
+  const cell = { t: balance ? fmtMoney(Math.abs(balance)) : "-", f };
+  return { dr: balance >= 0 ? cell : "", cr: balance <= 0 ? cell : "" };
+}
+
 export default async function LedgerPage({
   searchParams,
 }: {
@@ -98,8 +104,9 @@ export default async function LedgerPage({
                 cells: {
                   date: {
                     t: commodityId ? "Opening balance (left out - commodity filter is on)" : from ? `Brought forward on ${fmtDate(from)}` : "Opening balance",
-                    span: 6,
+                    span: 4,
                   },
+                  ...onSide(L.opening),
                   running: fmtDrCr(L.opening),
                 },
               },
@@ -135,18 +142,31 @@ export default async function LedgerPage({
                   narration: r.entry.narration ?? "",
                 },
               })),
+              // the foot, like Tally: each balance under the side it is on
+              {
+                key: "opening-foot",
+                pin: "bottom",
+                cells: { date: { t: from ? "Brought forward" : "Opening balance", span: 4 }, ...onSide(L.opening) },
+              },
+              {
+                key: "total",
+                pin: "bottom",
+                cells: {
+                  date: { t: `Current total (${L.rows.length} ${L.rows.length === 1 ? "entry" : "entries"})`, span: 4 },
+                  dr: { t: fmtMoney(totalDr), f: `Total of the Debit column = ${fmtMoney(totalDr)}` },
+                  cr: { t: fmtMoney(totalCr), f: `Total of the Credit column = ${fmtMoney(totalCr)}` },
+                },
+              },
               {
                 key: "closing",
                 pin: "bottom",
-                cls: "section",
+                cls: "closing",
                 cells: {
                   date: { t: "Closing balance", span: 4 },
-                  dr: { t: fmtMoney(totalDr), f: `Total of the Debit column = ${fmtMoney(totalDr)}` },
-                  cr: { t: fmtMoney(totalCr), f: `Total of the Credit column = ${fmtMoney(totalCr)}` },
-                  running: {
-                    t: fmtDrCr(L.closing),
-                    f: `Opening ${fmtDrCr(L.opening)} + Debits ${fmtMoney(totalDr)} − Credits ${fmtMoney(totalCr)} = ${fmtDrCr(L.closing)}`,
-                  },
+                  ...onSide(
+                    L.closing,
+                    `Opening ${fmtDrCr(L.opening)} + Debits ${fmtMoney(totalDr)} − Credits ${fmtMoney(totalCr)} = ${fmtDrCr(L.closing)}`,
+                  ),
                 },
               },
             ]}

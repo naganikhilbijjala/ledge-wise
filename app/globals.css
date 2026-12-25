@@ -215,6 +215,19 @@
   .sheet tfoot td {
     @apply sticky bottom-0 border-t-2 border-gray-400 bg-gray-50 font-semibold;
   }
+  /* a footer of several rows (ledger: opening, current total, closing) sticks as one block */
+  .sheet tfoot.foot-rows {
+    @apply sticky bottom-0 z-[6];
+  }
+  .sheet tfoot.foot-rows td {
+    @apply bottom-auto border-t-0 bg-gray-50;
+  }
+  .sheet tfoot.foot-rows tr:first-child td {
+    @apply border-t-2;
+  }
+  .sheet tfoot.foot-rows tr.closing td {
+    @apply border-t border-gray-400 text-gray-900;
+  }
   .sheet .section td {
     @apply bg-gray-50 pt-3 font-semibold text-gray-800;
   }
@@ -264,6 +277,11 @@
 @media print {
   .no-print {
     display: none !important;
+  }
+  /* closing balance once, at the end - not at the foot of every page */
+  .sheet tfoot.foot-rows {
+    display: table-row-group;
+    position: static;
   }
   .print-full {
     overflow: visible !important;
