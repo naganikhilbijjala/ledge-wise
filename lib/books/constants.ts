@@ -22,6 +22,9 @@ export const UNITS = ["Quintal", "Bags", "Kg", "Nos"] as const;
 // Settings keys
 export const SETTING_GST_ACCOUNT = "gstAccountId";
 
+// Entries up to this voucher were made before narrations were asked for, and are left alone.
+export const LAST_VOUCHER_BEFORE_NARRATION = 655;
+
 // Plain-English meaning of a balance, same wording as the Balances sheet.
 export function balanceMeaning(group: string, balance: number, isGst: boolean): string {
   const b = Math.round(balance * 100) / 100;

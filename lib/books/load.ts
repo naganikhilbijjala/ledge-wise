@@ -40,6 +40,7 @@ export async function loadBooks(): Promise<Books> {
       needsBill: t.needsBill,
       needsBatch: t.needsBatch,
       needsParty: t.needsParty,
+      needsNarration: t.needsNarration,
       isActive: t.isActive,
       sortOrder: t.sortOrder,
     })),

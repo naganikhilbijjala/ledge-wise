@@ -49,6 +49,8 @@
 - Account groups: Cash, Bank, Customer, Farmer / Supplier, Mill / Service, Purchase, Expense, Income,
   Capital / Loan, Other, Lender, Investment, Borrower.
 - Transaction types (Rules page) list which groups are allowed on FROM / TO. The Check column only warns.
+- Narration is optional unless the type has `needsNarration` (Rules page, "Narration?"). The Check column warns; the entry
+  form will not save without it. Entries up to `LAST_VOUCHER_BEFORE_NARRATION` are never asked.
 - GST: one GST % per line, posted to the single GST account chosen in Settings.
   Sale (FROM is Income): customer Dr amount+GST, GST account Cr. Otherwise FROM Cr amount+GST, GST account Dr.
 - Stock quantities are in the commodity's own unit (mostly Quintal). Bought = qty on lines TO a Purchase

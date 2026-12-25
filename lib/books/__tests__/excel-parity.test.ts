@@ -156,9 +156,9 @@ describe.skipIf(!existsSync(file))("engine matches the Excel workbook", () => {
     }
   });
 
-  it("every imported row passes the Check column (except future dates)", () => {
+  it("every imported row passes the Check column (except future dates and narration, which the workbook does not check)", () => {
     const bad = ix.entries
-      .map((e) => ({ e, c: checkEntry(ix, e) }))
+      .map((e) => ({ e, c: checkEntry(ix, { ...e, narration: e.narration ?? "n/a" }) }))
       .filter((x) => x.c !== "OK")
       .map((x) => `V-${x.e.voucherNo}: ${x.c}`);
     expect(bad).toEqual([]);

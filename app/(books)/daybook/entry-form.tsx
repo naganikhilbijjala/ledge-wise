@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Trash2, X } from "lucide-react";
-import { checkEntry, gstOf, type BookType } from "@/lib/books/engine";
+import { checkEntry, gstOf, narrationMissing, type BookType } from "@/lib/books/engine";
 import { addDays, fmtDate, isValidISO } from "@/lib/books/dates";
 import { fmtMoney, parseUserNumber } from "@/lib/books/format";
 import { deleteEntry, saveEntry } from "@/lib/books/actions";
@@ -155,6 +155,7 @@ export function EntryForm(p: Props) {
   const amount = num(f.amount);
   const qty = num(f.qty);
   const draft = {
+    voucherNo: p.entry?.voucherNo ?? null,
     date: isValidISO(f.date) ? f.date : null,
     typeId: f.typeId,
     fromId: f.fromId,
@@ -168,6 +169,7 @@ export function EntryForm(p: Props) {
     qty: qty || null,
     narration: f.narration.trim() || null,
   };
+  const askNarration = narrationMissing(t, { ...draft, narration: null });
   const gst = amount === null ? 0 : gstOf({ amount, gstRate: draft.gstRate, gstOverride: draft.gstOverride });
   const check = f.typeId || f.fromId || amount !== null ? checkEntry({ account: acc, type: types }, draft, { today: p.today, batchNos: new Set(p.batchNos.map((b) => b.trim().toLowerCase())) }) : "";
   const customer = f.toId ? acc.get(f.toId) : undefined;
@@ -175,7 +177,7 @@ export function EntryForm(p: Props) {
   const unit = f.commodityId ? p.commodities.find((c) => c.id === f.commodityId)?.unit : undefined;
 
   const save = async (again: boolean) => {
-    if (!f.narration.trim()) return setError("Write a narration - what this entry is for");
+    if (narrationMissing(t, draft)) return setError("Write a narration - what this entry is for");
     setBusy(true);
     setError(null);
     const res = await saveEntry({ id: p.entry?.id ?? null, ...draft });
@@ -313,8 +315,8 @@ export function EntryForm(p: Props) {
             </>
           )}
           <div className="sm:col-span-2">
-            <L label="Narration" need hint="What this entry is for - required">
-              <textarea className="field w-full" rows={2} required value={f.narration} onChange={(e) => set({ narration: e.target.value })} />
+            <L label="Narration" need={askNarration} hint={askNarration ? "What this entry is for - required" : "Optional"}>
+              <textarea className="field w-full" rows={2} required={askNarration} value={f.narration} onChange={(e) => set({ narration: e.target.value })} />
             </L>
           </div>
         </div>

@@ -30,6 +30,7 @@ const FINANCE_COST_ACCOUNTS = ["Bank Interest & Charges", "Interest on Loans"];
 const NEEDS_BILL = ["Credit Sale", "Sale Against Advance"];
 const NEEDS_BATCH = ["Mill / Polishing Charge"];
 const NEEDS_PARTY = ["Interest Paid"];
+const NEEDS_NARRATION = ["Other", "Other Expense", "Personal / Household Drawing", "Payment Sent"];
 
 export type Raw = string | number | boolean | Date | null;
 
@@ -179,6 +180,7 @@ export async function readWorkbook(path: string, opts: { today: string }): Promi
       needsBill: NEEDS_BILL.includes(name),
       needsBatch: NEEDS_BATCH.includes(name),
       needsParty: NEEDS_PARTY.includes(name),
+      needsNarration: NEEDS_NARRATION.includes(name),
       isActive: true,
       sortOrder: r,
     };

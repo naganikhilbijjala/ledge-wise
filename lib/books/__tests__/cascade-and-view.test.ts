@@ -6,7 +6,7 @@ import type { BookType } from "../engine";
 const acc = (id: string, group: string): Acc => ({ id, name: id, group, isActive: true, creditDays: null });
 const accounts = [acc("cash", "Cash"), acc("sbi", "Bank"), acc("icici", "Bank"), acc("sale", "Income"), acc("ravi", "Customer"), acc("mill", "Expense")];
 const type = (id: string, fromGroups: string[], toGroups: string[], extra: Partial<BookType> = {}): BookType =>
-  ({ id, name: id, fromGroups, toGroups, needsQty: false, needsBill: false, needsBatch: false, needsParty: false, isActive: true, sortOrder: 0, ...extra }) as BookType;
+  ({ id, name: id, fromGroups, toGroups, needsQty: false, needsBill: false, needsBatch: false, needsParty: false, needsNarration: false, isActive: true, sortOrder: 0, ...extra }) as BookType;
 const types = new Map([
   ["cashSale", type("cashSale", ["Income"], ["Cash", "Bank"])],
   ["deposit", type("deposit", ["Cash"], ["Bank"])],

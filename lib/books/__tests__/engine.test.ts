@@ -37,6 +37,7 @@ const type = (id: string, from: string[], to: string[], extra: Partial<BookType>
   needsBill: false,
   needsBatch: false,
   needsParty: false,
+  needsNarration: false,
   isActive: true,
   sortOrder: 0,
   ...extra,
@@ -125,13 +126,25 @@ describe("receivables", () => {
 
 describe("check column", () => {
   const ix = indexBooks(books([]));
-  const base = { date: "2026-08-01", typeId: "Credit Sale", fromId: "Sale", toId: "Ravi", amount: 100, gstRate: null, billNo: "B1", partyId: null, commodityId: "Powder", qty: 1 };
+  const base = { date: "2026-08-01", typeId: "Credit Sale", fromId: "Sale", toId: "Ravi", amount: 100, gstRate: null, billNo: "B1", partyId: null, commodityId: "Powder", qty: 1, narration: null };
   it("passes a good entry", () => expect(checkEntry(ix, base)).toBe("OK"));
   it("says which group belongs on the TO side", () =>
     expect(checkEntry(ix, { ...base, toId: "Cash" })).toBe("TO should be: Customer"));
   it("asks for the bill number on a credit sale", () => expect(checkEntry(ix, { ...base, billNo: "" })).toBe("Enter the Bill No"));
   it("asks for quantity where goods move", () => expect(checkEntry(ix, { ...base, qty: null })).toBe("Enter the quantity"));
   it("flags a future date", () => expect(checkEntry(ix, { ...base, date: "2027-10-10" }, { today: "2026-12-23" })).toMatch(/future/));
+  it("asks for a narration only on types that need one", () => {
+    const other = type("Other", [], [], { needsNarration: true });
+    const ix2 = { account: ix.account, type: new Map([...ix.type, [other.id, other]]) };
+    const e = { ...base, typeId: "Other" };
+    for (const narration of [null, "", " . "]) expect(checkEntry(ix2, { ...e, narration })).toMatch(/narration/);
+    expect(checkEntry(ix2, { ...e, narration: "Auditor fee" })).toBe("OK");
+    expect(checkEntry(ix2, { ...e, narration: "ఆడిటర్" })).toBe("OK");
+    expect(checkEntry(ix2, base)).toBe("OK");
+    // old entries are left alone
+    expect(checkEntry(ix2, { ...e, voucherNo: 655 })).toBe("OK");
+    expect(checkEntry(ix2, { ...e, voucherNo: 656 })).toMatch(/narration/);
+  });
 });
 
 describe("stock", () => {

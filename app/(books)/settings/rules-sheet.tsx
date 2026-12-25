@@ -15,6 +15,7 @@ export interface RuleRow extends SheetRow {
   needsBill: boolean;
   needsBatch: boolean;
   needsParty: boolean;
+  needsNarration: boolean;
   isActive: boolean;
   used: number;
 }
@@ -25,7 +26,7 @@ export function RulesSheet({ rows }: { rows: RuleRow[] }) {
   const sheet = useSheet<RuleRow>({
     saved: rows,
     isEmpty: (r) => !r.name.trim(),
-    blank: (key) => ({ key, id: null, name: "", fromGroups: [], toGroups: [], needsQty: false, needsBill: false, needsBatch: false, needsParty: false, isActive: true, used: 0 }),
+    blank: (key) => ({ key, id: null, name: "", fromGroups: [], toGroups: [], needsQty: false, needsBill: false, needsBatch: false, needsParty: false, needsNarration: false, isActive: true, used: 0 }),
     save: (r) => saveTxnType({ ...r }),
     remove: deleteTxnType,
     describe: (r) => `transaction type "${r.name}"`,
@@ -69,6 +70,7 @@ export function RulesSheet({ rows }: { rows: RuleRow[] }) {
       flag("needsBill", "Bill No?", "Check asks for the Bill No (credit sales)"),
       flag("needsBatch", "Batch No?", "Check asks for the Batch No (mill charges)"),
       flag("needsParty", "Party?", "Check asks for the Party (e.g. the lender on Interest Paid)"),
+      flag("needsNarration", "Narration?", "Check asks for a narration - where the type alone does not say what it was for", 80),
       flag("isActive", "Active", "Untick to hide from the Daybook dropdown", 56),
       { key: "used", header: "Entries", width: 64, kind: "readonly", align: "right", text: (r) => (r.used ? String(r.used) : "") },
     ];

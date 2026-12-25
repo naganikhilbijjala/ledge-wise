@@ -8,6 +8,7 @@
  * Sign convention: a balance is positive when Dr (they owe you / you hold it)
  * and negative when Cr (you owe it / it is income).
  */
+import { LAST_VOUCHER_BEFORE_NARRATION } from "./constants";
 import { addDays, daysBetween, monthEnd, monthStart, monthKey } from "./dates";
 import { round2 } from "./format";
 
@@ -37,6 +38,7 @@ export interface BookType {
   needsBill: boolean;
   needsBatch: boolean;
   needsParty: boolean;
+  needsNarration: boolean;
   isActive: boolean;
   sortOrder: number;
 }
@@ -260,6 +262,8 @@ export function computeLedger(
 // ---------------------------------------------------------------- CHECK column
 
 export interface EntryDraft {
+  /** null / left out = a new entry */
+  voucherNo?: number | null;
   date: string | null;
   typeId: string | null;
   fromId: string | null;
@@ -270,6 +274,16 @@ export interface EntryDraft {
   partyId: string | null;
   commodityId: string | null;
   qty: number | null;
+  narration: string | null;
+}
+
+/** A narration that says something - a lone "." or "-" does not count. */
+export const hasNarration = (s: string | null | undefined) => /[\p{L}\p{N}]/u.test(s ?? "");
+
+/** Does this entry still need a narration? Only on types that ask for one, and never on old entries. */
+export function narrationMissing(t: BookType | undefined, e: Pick<EntryDraft, "voucherNo" | "narration">): boolean {
+  if (!t?.needsNarration || hasNarration(e.narration)) return false;
+  return !e.voucherNo || e.voucherNo > LAST_VOUCHER_BEFORE_NARRATION;
 }
 
 function groupsText(groups: string[]): string {
@@ -277,7 +291,8 @@ function groupsText(groups: string[]): string {
 }
 
 /**
- * Same checks, same order and same wording as the workbook's Check column.
+ * Same checks, same order and same wording as the workbook's Check column
+ * (plus the narration check, which the workbook does not have - last, so it never hides another problem).
  * Returns "OK" or the first problem. It warns; it never blocks saving.
  */
 export function checkEntry(
@@ -307,6 +322,7 @@ export function checkEntry(
   if (e.gstRate !== null && e.gstRate !== undefined && !Number.isFinite(e.gstRate))
     return "GST % must be a number - or leave it blank";
   if (ctx.today && e.date > ctx.today) return "Date is in the future - check the year";
+  if (narrationMissing(t, e)) return "Write a narration - what it was for";
   return "OK";
 }
 

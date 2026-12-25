@@ -330,6 +330,7 @@ export interface TxnTypeInput {
   needsBill: boolean;
   needsBatch: boolean;
   needsParty: boolean;
+  needsNarration: boolean;
   isActive: boolean;
 }
 
@@ -347,6 +348,7 @@ export async function saveTxnType(input: TxnTypeInput): Promise<Result> {
       needsBill: !!input.needsBill,
       needsBatch: !!input.needsBatch,
       needsParty: !!input.needsParty,
+      needsNarration: !!input.needsNarration,
       isActive: input.isActive !== false,
     };
     if (input.id) {

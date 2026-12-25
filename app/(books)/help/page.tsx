@@ -49,6 +49,10 @@ export default function HelpPage() {
             Goods physically moved? Also fill <b>Commodity</b> and <b>Quantity</b> - on the purchase or sale line only, never on the payment
             lines.
           </li>
+          <li>
+            <b>Narration</b> is optional for sales, purchases, payments and other clear entries. It is needed for Other, Other Expense,
+            Drawings and Payment Sent: write what it was for.
+          </li>
           <li>Official GST invoice? Type the <b>GST %</b>. The GST and the total fill themselves in.</li>
           <li>
             Look at <b>Check</b>. It must say <span className="text-green-700">OK</span>. A pink row tells you exactly what is wrong. It warns,

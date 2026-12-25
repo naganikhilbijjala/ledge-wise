@@ -285,6 +285,7 @@ export function DaybookSheet(p: Props) {
         key: "narration",
         phone: 4,
         header: "Narration",
+        title: "Needed only where the type does not say what it was for (Narration? on the Rules page). Otherwise optional.",
         width: 220,
         kind: "text",
         text: (r) => r.narration ?? "",

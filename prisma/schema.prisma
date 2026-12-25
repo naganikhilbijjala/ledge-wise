@@ -70,6 +70,8 @@ model TxnType {
   needsBill   Boolean  @default(false)
   needsBatch  Boolean  @default(false)
   needsParty  Boolean  @default(false)
+  /// The type and accounts alone do not say what it was for (Other, Other Expense, drawings).
+  needsNarration Boolean @default(false)
   isActive    Boolean  @default(true)
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
