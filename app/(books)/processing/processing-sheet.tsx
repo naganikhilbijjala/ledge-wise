@@ -1,12 +1,19 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DataGrid, type GridColumn, type Option } from "@/components/grid/data-grid";
 import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { RowStatusCell } from "@/components/grid/row-status";
-import { fmtDate, parseUserDate, todayIST } from "@/lib/books/dates";
+import { Fold } from "@/components/fold";
+import { cn } from "@/lib/utils";
+import { checkLoss, lossPctOf, lossSummary, pairOf, twoStepLosses, usualLosses } from "@/lib/books/loss";
+import { fmtDate, fmtMonth, parseUserDate, todayIST } from "@/lib/books/dates";
 import { fm, fm2, fmtMoney, fmtPct, fmtQty, fq, parseUserNumber } from "@/lib/books/format";
 import { deleteBatch, saveBatch } from "@/lib/books/actions";
+
+/** How far above the usual loss a batch may be before it is flagged; each device keeps its choice. */
+const ALLOW_KEY = "ledgewise-loss-allow";
+const ALLOW = [1, 2, 3, 5];
 
 export interface BatchRow extends SheetRow {
   batchNo: string;
@@ -76,6 +83,29 @@ export function ProcessingSheet({
     describe: (r) => `batch ${r.batchNo}`,
   });
 
+  // ---- loss check: each batch against the usual loss of the same kind of processing ----
+  const [allow, setAllow] = useState(2);
+  useEffect(() => {
+    const n = Number(localStorage.getItem(ALLOW_KEY));
+    if (ALLOW.includes(n)) setAllow(n);
+  }, []);
+  const usual = useMemo(() => usualLosses(sheet.rows), [sheet.rows]);
+  const check = useCallback((r: BatchRow) => checkLoss(r, usual, allow / 100), [usual, allow]);
+  const flagged = useCallback((r: BatchRow) => ["high", "gain"].includes(check(r).state), [check]);
+  const unitOf = useCallback((id: string | null) => (id ? com.get(id)?.unit ?? "" : ""), [com]);
+  const checkText = useCallback(
+    (r: BatchRow) => {
+      const c = check(r);
+      const u = usual.get(pairOf(r));
+      if (c.state === "ok") return "OK";
+      if (c.state === "few") return "Too few batches to compare";
+      if (c.state === "gain") return "More came out than went in - check the figures";
+      if (c.state !== "high") return "";
+      return u === undefined ? "Very high loss" : `HIGH: usual ${fmtPct(u)}, about ${fmtQty(c.extraQty)} ${unitOf(r.inputCommodityId)} extra lost`;
+    },
+    [check, usual, unitOf],
+  );
+
   const columns = useMemo<GridColumn<BatchRow>[]>(() => {
     const num = (set: (r: BatchRow, n: number | null) => BatchRow, label: string) => (r: BatchRow, s: string) => {
       const n = parseUserNumber(s);
@@ -122,7 +152,7 @@ export function ProcessingSheet({
       },
       {
         key: "inQty",
-        phone: 1,
+        phone: 2,
         header: "Input Qty",
         width: 80,
         kind: "number",
@@ -143,7 +173,7 @@ export function ProcessingSheet({
       },
       {
         key: "outQty",
-        phone: 2,
+        phone: 3,
         header: "Output Qty",
         title: "Leave blank while the goods are still at the mill",
         width: 84,
@@ -165,14 +195,30 @@ export function ProcessingSheet({
       },
       {
         key: "lossPct",
-        phone: 3,
+        phone: 1,
         header: "Loss %",
         width: 64,
         kind: "readonly",
         align: "right",
         text: (r) => (loss(r) !== null && r.inputQty ? fmtPct(loss(r)! / r.inputQty) : ""),
         formula: (r) => (loss(r) !== null && r.inputQty ? `Loss Qty ${fq(loss(r))} ÷ Input Qty ${fq(r.inputQty)} = ${fmtPct(loss(r)! / r.inputQty)}` : null),
-        cellClass: (r) => (loss(r) !== null && r.inputQty && loss(r)! / r.inputQty > 0.25 ? "font-semibold text-red-700" : undefined),
+        cellClass: (r) => (flagged(r) ? "font-semibold text-red-700" : undefined),
+      },
+      {
+        key: "check",
+        phone: 4,
+        header: "Loss check",
+        title: "Compares the loss with the usual loss of the same kind of processing",
+        width: 210,
+        kind: "readonly",
+        text: checkText,
+        formula: (r) => {
+          const u = usual.get(pairOf(r));
+          const p = lossPctOf(r);
+          if (p === null) return null;
+          return u === undefined ? checkText(r) : `${checkText(r)}. Lost ${fmtPct(p)}; usual (middle batch) ${fmtPct(u)}; flagged above ${fmtPct(u + allow / 100)}`;
+        },
+        cellClass: (r) => (flagged(r) ? "font-medium text-red-700" : check(r).state === "ok" ? "text-green-700" : "text-gray-500"),
       },
       {
         key: "inCost",
@@ -210,7 +256,7 @@ export function ProcessingSheet({
       },
       {
         key: "cpu",
-        phone: 4,
+        phone: 5,
         header: "Cost per unit of output",
         width: 110,
         kind: "readonly",
@@ -221,9 +267,42 @@ export function ProcessingSheet({
       },
       { key: "notes", header: "Notes", width: 200, kind: "text", text: (r) => r.notes ?? "", parse: (r, s) => ({ ...r, notes: s.trim() || null }) },
     ];
-  }, [acc, com, comOptions, millOptions]);
+  }, [acc, com, comOptions, millOptions, usual, allow, check, checkText, flagged]);
 
-  const ref = useMemo(() => ({ rows: sheet.rows }), [sheet.rows]);
+  // ---- filters ----
+  const [pair, setPair] = useState("");
+  const [mill, setMill] = useState("");
+  const [month, setMonth] = useState("");
+  const [flaggedOnly, setFlaggedOnly] = useState(false);
+  const filtering = !!(pair || mill || month || flaggedOnly);
+  const name = (id: string) => com.get(id)?.name ?? "?";
+  const pairName = (p: string) => p.split(">").map(name).join(" → ");
+  const choices = useMemo(() => {
+    const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
+    const saved = sheet.rows.filter((r) => r.id);
+    return {
+      pairs: uniq(saved.map(pairOf)),
+      mills: uniq(saved.map((r) => r.millId)),
+      months: uniq(saved.map((r) => r.date?.slice(0, 7))).sort().reverse(),
+    };
+  }, [sheet.rows]);
+  // kind, mill and month: what the loss figures above the sheet are about
+  const inScope = useMemo(
+    () => sheet.rows.filter((r) => r.id && (!pair || pairOf(r) === pair) && (!mill || r.millId === mill) && (!month || r.date?.slice(0, 7) === month)),
+    [sheet.rows, pair, mill, month],
+  );
+  const display = useMemo(() => {
+    if (!filtering) return sheet.rows;
+    const show = new Set(inScope.filter((r) => !flaggedOnly || flagged(r)).map((r) => r.key));
+    // a row being changed stays until it is saved, and the blank row is always there
+    return sheet.rows.filter((r) => !r.id || show.has(r.key) || (sheet.status.has(r.key) && sheet.status.get(r.key)!.state !== "saved"));
+  }, [sheet.rows, sheet.status, filtering, inScope, flaggedOnly, flagged]);
+  const summary = useMemo(() => lossSummary(inScope, usual, allow / 100), [inScope, usual, allow]);
+  const twoStep = useMemo(() => twoStepLosses(summary), [summary]);
+  const toCheck = inScope.filter(flagged).length;
+  const rowClass = useCallback((r: BatchRow) => (flagged(r) ? "[&>td]:bg-red-50" : undefined), [flagged]);
+
+  const ref = useMemo(() => ({ rows: display }), [display]);
   const onChange = useCallback((_: number, r: BatchRow) => sheet.onChange(r), [sheet.onChange]);
   const onRowLeave = useCallback((i: number) => sheet.onRowLeave(ref.rows[i]), [sheet.onRowLeave, ref]);
   const onDeleteRow = useCallback((i: number) => sheet.onDelete(ref.rows[i]), [sheet.onDelete, ref]);
@@ -247,9 +326,116 @@ export function ProcessingSheet({
           </span>
         )}
       </div>
+      <div className="no-print mb-2 flex flex-wrap items-center gap-2 text-sm">
+        <select className="field min-w-0 max-md:basis-full" value={pair} onChange={(e) => setPair(e.target.value)} aria-label="Kind of processing">
+          <option value="">All processing</option>
+          {choices.pairs.map((p) => (
+            <option key={p} value={p}>
+              {pairName(p)}
+            </option>
+          ))}
+        </select>
+        <select className="field min-w-0 max-md:flex-1" value={mill} onChange={(e) => setMill(e.target.value)} aria-label="Mill">
+          <option value="">All mills</option>
+          {choices.mills.map((m) => (
+            <option key={m} value={m}>
+              {acc.get(m)?.name ?? "?"}
+            </option>
+          ))}
+        </select>
+        <select className="field min-w-0 max-md:flex-1" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+          <option value="">All months</option>
+          {choices.months.map((m) => (
+            <option key={m} value={m}>
+              {fmtMonth(m)}
+            </option>
+          ))}
+        </select>
+        <label className={cn("flex items-center gap-1.5 rounded px-2 py-1", toCheck ? "bg-red-50 text-red-700" : "text-gray-500")}>
+          <input type="checkbox" checked={flaggedOnly} onChange={(e) => setFlaggedOnly(e.target.checked)} />
+          To check only ({toCheck})
+        </label>
+        <label className="flex items-center gap-1.5 text-gray-500">
+          Above usual by
+          <select
+            className="field"
+            value={allow}
+            onChange={(e) => {
+              localStorage.setItem(ALLOW_KEY, e.target.value);
+              setAllow(Number(e.target.value));
+            }}
+          >
+            {ALLOW.map((n) => (
+              <option key={n} value={n}>
+                {n}%
+              </option>
+            ))}
+          </select>
+        </label>
+        {filtering && (
+          <button
+            type="button"
+            className="text-amber-800 underline"
+            onClick={() => {
+              setPair("");
+              setMill("");
+              setMonth("");
+              setFlaggedOnly(false);
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
+      {summary.length > 0 && (
+        <Fold className="mb-2" label={summary.length === 1 ? `Loss ${fmtPct(summary[0].lossPct)} · ${toCheck} to check` : `Loss % by type · ${toCheck} to check`}>
+          <div className="max-h-56 overflow-auto rounded border border-gray-300 bg-white md:w-fit">
+            <table className="sheet sheet-fix1 w-full">
+              <thead>
+                <tr>
+                  <th>Loss by processing</th>
+                  <th className="num" title="Total lost ÷ total input">Loss %</th>
+                  <th className="num" title="The middle batch, over all mills and months">Usual</th>
+                  <th className="num">Highest</th>
+                  <th className="num">To check</th>
+                  <th className="num" title="Lost beyond the usual, in the batches to check">Extra lost</th>
+                  <th className="num">Batches</th>
+                  <th className="num">Input Qty</th>
+                  <th className="num">Output Qty</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.map((s) => (
+                  <tr key={s.pair}>
+                    <td className="max-md:!whitespace-normal" title={pairName(s.pair)}>{pairName(s.pair)}</td>
+                    <td className="num font-semibold">{fmtPct(s.lossPct)}</td>
+                    <td className="num">{s.usual === null ? "-" : fmtPct(s.usual)}</td>
+                    <td className="num">{fmtPct(s.highest)}</td>
+                    <td className={cn("num", s.flagged > 0 && "font-semibold text-red-700")}>{s.flagged || "-"}</td>
+                    <td className="num">{s.extraQty ? `${fmtQty(s.extraQty)} ${unitOf(s.pair.split(">")[0])}` : "-"}</td>
+                    <td className="num">{s.batches}</td>
+                    <td className="num">{fmtQty(s.inputQty)}</td>
+                    <td className="num">{fmtQty(s.outputQty)}</td>
+                  </tr>
+                ))}
+                {twoStep.map((t) => (
+                  <tr key={t.ids.join()} title="Both steps together, worked out from their loss %">
+                    <td className="max-md:!whitespace-normal" title={t.ids.map(name).join(" → ")}>{t.ids.map(name).join(" → ")}</td>
+                    <td className="num font-semibold">{fmtPct(t.lossPct)}</td>
+                    <td colSpan={7} className="text-gray-500">
+                      both steps together
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Fold>
+      )}
       <DataGrid
         className="flex-1"
-        rows={sheet.rows}
+        rows={display}
+        rowClass={rowClass}
         columns={columns}
         rowKey={(r) => r.key}
         onChange={onChange}

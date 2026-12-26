@@ -62,6 +62,8 @@
 - Stock quantities are in the commodity's own unit (mostly Quintal). Bought = qty on lines TO a Purchase
   account; Sold = qty on lines FROM an Income account; Processing batches move input -> output.
 - Processing cost of a batch = expense lines whose Bill/Batch No equals the batch no.
+- Loss check on Processing (`lib/books/loss.ts`, pure, tested): usual loss = median of finished batches with the same
+  input -> output (4 or more); flagged when more than the chosen 1/2/3/5 points above it (default 2, kept per device).
 - Receivables: every debit to a customer is a bill; payments clear the oldest bill first (FIFO).
 
 ## Family debts (Debts tab)
