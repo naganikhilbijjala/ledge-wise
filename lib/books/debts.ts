@@ -38,6 +38,8 @@ export interface DebtRec {
   coversId: string | null;
   notes: string | null;
   sortOrder: number;
+  /** Overdraft linked to a bank account: the amount is its Daybook balance, not a typed figure. */
+  fromBooks?: boolean;
 }
 
 export interface DebtTxnRec {
@@ -70,6 +72,19 @@ function monthsBetween(a: string, b: string): number {
 export const isOwed = (d: Pick<DebtRec, "kind">) => d.kind !== "Lent out";
 /** Interest is whatever the bank debits each month (the due here is only an estimate). */
 const BANK_KINDS = ["Overdraft", "Bank loan"];
+
+/**
+ * An overdraft goes up and down every day, so one linked to its bank account always owes what the Daybook says
+ * (same figure as the Balances page). `balance` is signed: minus = drawn.
+ */
+export function overdraftsFromBooks(debts: DebtRec[], txns: DebtTxnRec[], balance: (accountId: string) => number | undefined): DebtRec[] {
+  const principal = principalBy(txns);
+  return debts.map((d) => {
+    const bal = d.kind === "Overdraft" && d.status !== "Cleared" && d.accountId ? balance(d.accountId) : undefined;
+    if (bal === undefined) return d;
+    return { ...d, amount: Math.max(0, -bal) + d.paidBefore + (principal.get(d.id) ?? 0), fromBooks: true };
+  });
+}
 
 /** How many times a year interest is paid. */
 export function periodsPerYear(freq: string): number {

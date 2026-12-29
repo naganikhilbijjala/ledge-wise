@@ -8,6 +8,7 @@ import {
   fundByMonth,
   fundLedger,
   interestDue,
+  overdraftsFromBooks,
   owedByAccount,
   payoffInput,
   simulatePayoff,
@@ -239,5 +240,20 @@ describe("EMIs", () => {
     expect(splitEmi(14000, 500000, 0.12, false)).toEqual({ interest: 5000, principal: 9000 });
     expect(splitEmi(14000, 500000, 0.12, true)).toEqual({ interest: 14000, principal: 0 });
     expect(splitEmi(14000, 1000, 0.12, false)).toEqual({ interest: 13000, principal: 1000 });
+  });
+});
+
+describe("overdrafts", () => {
+  const od = debt({ id: "od", kind: "Overdraft", amount: 12200000, accountId: "bank" });
+  const bal = (n: number) => (id: string) => (id === "bank" ? n : undefined);
+  const owed = (d: DebtRec, n: number, log: DebtTxnRec[] = []) => computeDebts(overdraftsFromBooks([d], log, bal(n)), log)[0].remaining;
+  it("a linked overdraft owes its Daybook balance, not the typed figure", () => {
+    expect(owed(od, -11245018.6)).toBe(11245018.6);
+    expect(owed(od, -500000, [txn({ date: "2026-12-01", type: "Principal", amount: 100000, debtId: "od" })])).toBe(500000);
+  });
+  it("in credit owes nothing; not linked, or another kind of loan, keeps the typed figure", () => {
+    expect(owed(od, 5000)).toBe(0);
+    expect(owed({ ...od, accountId: null }, -1)).toBe(12200000);
+    expect(owed({ ...od, kind: "Bank loan" }, -1)).toBe(12200000);
   });
 });

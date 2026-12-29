@@ -33,6 +33,7 @@ export default async function DebtsPage() {
     name: r.debt.name,
     kind: r.debt.kind,
     amount: r.debt.amount,
+    fromBooks: !!r.debt.fromBooks,
     paidBefore: r.debt.paidBefore,
     rate: r.debt.rate,
     frequency: r.debt.frequency,

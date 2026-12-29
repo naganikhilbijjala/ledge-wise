@@ -1,3 +1,4 @@
+import { cache } from "react";
 import prisma from "@/lib/prisma";
 import { SETTING_GST_ACCOUNT } from "./constants";
 import { toISO } from "./dates";
@@ -89,6 +90,5 @@ export async function loadBooks(): Promise<Books> {
   };
 }
 
-export async function loadIndex(): Promise<BookIndex> {
-  return indexBooks(await loadBooks());
-}
+/** Read once per page, however many parts of it ask. */
+export const loadIndex = cache(async (): Promise<BookIndex> => indexBooks(await loadBooks()));

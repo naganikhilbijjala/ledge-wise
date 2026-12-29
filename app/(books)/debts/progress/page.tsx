@@ -58,7 +58,7 @@ export default async function ProgressPage() {
         <div>
           <h1 className="page-title">Progress</h1>
           <MoreText className="page-sub">
-            Is the debt going up or down? Overdrafts are the real balance from the Daybook at each month end, not the fixed figure on the Debts list.
+            Is the debt going up or down? Overdrafts are their Daybook balance at each month end.
           </MoreText>
         </div>
         <PrintButton />

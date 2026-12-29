@@ -15,6 +15,8 @@ export interface DebtRowUI extends SheetRow {
   name: string;
   kind: string;
   amount: number | null;
+  /** Linked overdraft: the amount is its Daybook balance (read only). */
+  fromBooks: boolean;
   paidBefore: number | null;
   rate: number | null;
   frequency: string;
@@ -40,7 +42,7 @@ const KIND_OPTIONS: Option[] = DEBT_KINDS.map((k) => ({
   label: k,
   hint:
     k === "Overdraft"
-      ? "bank OD: amount = drawn"
+      ? "bank OD: amount comes from the Daybook"
       : k === "EMI loan"
         ? "fixed EMI every month"
         : k === "Lent out"
@@ -97,6 +99,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
       name: "",
       kind: "Private loan",
       amount: null,
+      fromBooks: false,
       paidBefore: null,
       rate: null,
       frequency: "Yearly",
@@ -170,11 +173,13 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
       {
         key: "amount",
         header: "Amount taken",
-        title: "The loan amount. For an overdraft: the amount drawn (interest is charged on this).",
+        title: "The loan amount. For an overdraft: the amount drawn, from the Daybook (same as Balances) once its account is picked.",
         width: 112,
         kind: "number",
         align: "right",
+        readOnly: (r) => r.fromBooks,
         text: money((r) => r.amount),
+        formula: (r) => (r.fromBooks ? `Balance of ${accountName.get(r.accountId ?? "") ?? "the bank account"} in the Daybook today (see Balances) = ${fm(r.amount)}` : null),
         editText: (r) => (r.amount ? String(r.amount) : ""),
         parse: num((r, n) => ({ ...r, amount: n }), "Amount"),
       },

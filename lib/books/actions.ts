@@ -549,7 +549,9 @@ export async function saveDebt(input: DebtInput): Promise<Result> {
     const id = input.id || (await sentBefore(input.newId, (x) => prisma.debt.count({ where: { id: x } })));
     if (id) {
       const before = await prisma.debt.findUniqueOrThrow({ where: { id } });
-      const d = await prisma.debt.update({ where: { id }, data });
+      // a linked overdraft shows its Daybook balance: that is worked out, not saved
+      const linked = data.kind === "Overdraft" && data.accountId && data.accountId === before.accountId;
+      const d = await prisma.debt.update({ where: { id }, data: linked ? { ...data, amount: before.amount } : data });
       await audit(user, "update", "debt", d.id, `Changed debt ${d.name}`, before, d);
       revalidateAll();
       return { id: d.id };
