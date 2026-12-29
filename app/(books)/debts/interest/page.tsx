@@ -167,16 +167,22 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
                     if (!p) return [m, { t: "" }];
                     const per = { Monthly: 12, Quarterly: 4, "Half yearly": 2, Yearly: 1 }[r.debt.frequency] ?? 12;
                     const how =
-                      r.debt.frequency === "EMI"
+                      p.source === "log"
+                        ? `Interest paid for ${fmtMonth(m)} in the money log = ${fmtMoney(p.paid, { decimals: 0 })}`
+                        : p.source === "books"
+                          ? `Interest and charges the bank took from the account in ${fmtMonth(m)}, from the Daybook = ${fmtMoney(p.paid, { decimals: 0 })}`
+                          : r.debt.frequency === "EMI"
                         ? `The EMI ${fmtMoney(p.due, { decimals: 0 })}`
-                        : `Still owed at the start of ${fmtMonth(m)} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} ÷ ${per} (${r.debt.frequency.toLowerCase()}) = ${fmtMoney(p.due, { decimals: 0 })}`;
-                    const bankNote = ["Overdraft", "Bank loan"].includes(r.debt.kind) ? " - an estimate: the bank debits its own figure" : "";
+                        : p.days
+                          ? `Average overdraft used in ${fmtMonth(m)}${m === month ? " (rest of the month at today's balance)" : ""} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} × ${p.days} days ÷ 365 = ${fmtMoney(p.due, { decimals: 0 })}`
+                          : `Still owed at the start of ${fmtMonth(m)} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} ÷ ${per} (${r.debt.frequency.toLowerCase()}) = ${fmtMoney(p.due, { decimals: 0 })}`;
+                    const bankNote = p.source === "estimate" ? " - an estimate: the real figure is not in the money log or the Daybook" : "";
                     return [
                       m,
                       {
-                        t: fmtMoney(p.due, { decimals: 0 }),
+                        t: `${p.source === "estimate" && p.due ? "~" : ""}${fmtMoney(p.due, { decimals: 0 })}`,
                         v: p.due,
-                        f: `${how}${bankNote}. ${WORD[p.status]}${p.paid ? `: paid ${fmtMoney(p.paid, { decimals: 0 })}` : ""}`,
+                        f: `${how}${bankNote}. ${WORD[p.status]}${p.paid && (!p.source || p.source === "estimate") ? `: paid ${fmtMoney(p.paid, { decimals: 0 })}` : ""}`,
                         cls: cn("whitespace-nowrap", CELL[p.status]),
                       },
                     ];
@@ -186,7 +192,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
                 paid: {
                   t: fmtMoney(yearPaid, { blankZero: true, decimals: 0 }),
                   v: yearPaid || null,
-                  f: `Interest lines for ${r.debt.name} in the money log, matched to these dues (oldest first) = ${fmtMoney(yearPaid, { decimals: 0 })}`,
+                  f: `Interest lines for ${r.debt.name} in the money log, matched to these dues (oldest first)${r.periods.some((p) => p.source === "books") ? ", and interest the bank took in the Daybook" : ""} = ${fmtMoney(yearPaid, { decimals: 0 })}`,
                 },
                 extra: {
                   t: fmtMoney(r.extra, { blankZero: true, decimals: 0 }),
@@ -200,7 +206,8 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
         />
         <p className="mt-2 text-xs text-gray-500">
           Hover a month to see what was paid. Due months and days come from the Debts list (Interest paid / Due month / Due day). Bank and EMI
-          loans are monthly. Interest paid counts from {fmtMonth(start)}, when the money log starts. EMI months with nothing in the log are
+          loans are monthly. Bank interest is what was really paid (money log), or what the bank took from the account (Daybook). A figure
+          with ~ is an estimate, because neither has that month yet: months to come use today&apos;s balance, so they look the same until then. Interest paid counts from {fmtMonth(start)}, when the money log starts. EMI months with nothing in the log are
           shown grey and not counted as owing (they are usually auto-debited) - press Paid in the EMI list above to add them.
         </p>
       </div>

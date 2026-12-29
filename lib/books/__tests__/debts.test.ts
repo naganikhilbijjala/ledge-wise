@@ -145,6 +145,11 @@ describe("interest due - matching", () => {
       ["paid", 86559],
       ["late", 0],
     ]);
+    // the real figure replaces the estimate
+    expect(r.periods.map((p) => [p.source, p.due])).toEqual([
+      ["log", 86559],
+      ["estimate", 134796],
+    ]);
   });
 });
 

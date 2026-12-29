@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { toISO, todayIST } from "./dates";
-import { computeBalances } from "./engine";
+import { computeBalances, drawnByMonth } from "./engine";
 import { loadIndex } from "./load";
 import { overdraftsFromBooks, readPayoffSettings, SETTING_PAYOFF, type DebtRec, type DebtTxnRec, type PayoffSettings } from "./debts";
 
@@ -46,9 +46,10 @@ export async function loadDebts(): Promise<{ debts: DebtRec[]; txns: DebtTxnRec[
     note: t.note,
     seq: i,
   }));
-  const balances = computeBalances(ix, { upTo: todayIST() });
+  const today = todayIST();
+  const balances = computeBalances(ix, { upTo: today });
   return {
-    debts: overdraftsFromBooks(recs, log, (id) => balances.get(id)?.balance),
+    debts: overdraftsFromBooks(recs, log, (id) => balances.get(id)?.balance, (id) => drawnByMonth(ix, id, today)),
     txns: log,
     payoff: readPayoffSettings(payoff?.value),
   };
