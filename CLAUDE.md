@@ -74,6 +74,9 @@
   EMI months with nothing logged are "unlogged", not owing.
 - `Debt.coversId` (Lent out rows, "Covers loan"): the loan that money pays back when it returns. Only the payoff plan uses it
   (`payoffInput` takes the amount off that loan); the Debts list and the Loans page still show the loan in full.
+- EMI loans: an EMI in the log pays only its own month. "Paid" on Interest due (`payEmi`) adds Sent + Interest (+ Principal, this month only).
+- Progress (`/debts/progress`, `lib/books/progress.ts`): month-end debt, with overdrafts from their Daybook balance (the Debts list figure is
+  fixed). Principal with fromFund = false is a loan transfer, never "principal paid". The plan line is `simulatePayoff` from the first month.
 - Loans page (`/loans`, "Check against books") compares lender balances with the debts linked by `Debt.accountId`.
   `Account.debtsSheetBalance` is no longer used (kept in the DB).
 - `npm run import:debts -- "Debts.xlsx"` - dry run; `--replace` wipes and reloads only the debt tables.

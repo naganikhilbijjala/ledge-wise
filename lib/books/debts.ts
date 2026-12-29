@@ -330,9 +330,11 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
     const loose: number[] = [];
     // banks charge their own figure each month: a payment in (or for) the month pays that month
     const bank = BANK_KINDS.includes(d.kind);
+    // an EMI pays its own month and no other: a bigger EMI in the past does not pay the coming ones
+    const emi = d.frequency === "EMI";
     for (const t of own) {
       if (t.type !== "Interest") continue;
-      if (bank) {
+      if (bank || emi) {
         const i = at.get(t.forMonth ?? mk(t.date));
         if (i === undefined) extra += t.amount;
         else periods[i].paid += t.amount;
@@ -363,6 +365,8 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
     }
     for (const x of periods) {
       x.paid = r0(x.paid);
+      // the EMI can change over the years, so a month with its EMI in the log is paid, at what was really paid
+      if (emi && x.paid > 0) x.due = x.paid = Math.max(x.due, x.paid);
       x.status =
         x.due > 0 && (x.paid >= x.due - 1 || (bank && x.paid > 0))
           ? "paid"
@@ -381,6 +385,50 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
     out.push({ debt: d, periods: periods.filter((x) => x.month >= opts.from && x.month <= opts.to), extra: r0(extra) });
   }
   return out;
+}
+
+export interface EmiToLog {
+  debtId: string;
+  name: string;
+  month: string;
+  amount: number;
+  date: string;
+  person: string;
+}
+
+/** EMI months up to today with nothing in the money log, newest first: the "Paid" buttons on the Interest due page. */
+export function emisToLog(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: string; today: string }): EmiToLog[] {
+  const month = mk(opts.today);
+  return interestDue(
+    debts.filter((d) => d.frequency === "EMI" && d.status !== "Cleared" && (d.emi ?? 0) > 0),
+    txns,
+    { from: opts.from, to: month, today: opts.today },
+  )
+    .flatMap(({ debt: d, periods }) => {
+      const last = txns.filter((t) => t.debtId === d.id && t.type === "Interest").at(-1);
+      const person = last?.person ?? PEOPLE.find((p) => d.name.toLowerCase().includes(p.toLowerCase())) ?? "";
+      const day = d.dueDay ?? (last ? Number(last.date.slice(8, 10)) : null);
+      return periods
+        .filter((p) => p.paid === 0 && p.owed > 0.5)
+        .map((p) => {
+          const lastDay = new Date(Date.UTC(Number(p.month.slice(0, 4)), Number(p.month.slice(5, 7)), 0)).getUTCDate();
+          const date = day ? `${p.month}-${String(Math.min(day, lastDay)).padStart(2, "0")}` : p.month === month ? opts.today : `${p.month}-01`;
+          return { debtId: d.id, name: d.name, month: p.month, amount: d.emi ?? 0, date: date > opts.today ? opts.today : date, person };
+        });
+    })
+    .sort((a, b) => b.month.localeCompare(a.month) || a.name.localeCompare(b.name));
+}
+
+/**
+ * What one EMI is made of: a month's interest on what is owed, the rest is principal.
+ * For a month already over it is all logged as interest, because the balance typed on the Debts list
+ * may already have it taken off.
+ */
+export function splitEmi(amount: number, owed: number, rate: number, isPast: boolean): { interest: number; principal: number } {
+  if (isPast) return { interest: amount, principal: 0 };
+  const interest = Math.min(amount, Math.max(1, r0((owed * rate) / 12)));
+  const principal = Math.min(Math.max(0, amount - interest), Math.max(0, owed));
+  return { interest: amount - principal, principal };
 }
 
 export function dueTotalsByMonth(rows: DebtDue[]): Map<string, { due: number; paid: number; late: number }> {
@@ -485,6 +533,8 @@ export interface PayoffResult {
   totalInterest: number;
   cleared: { id: string; name: string; month: number | null }[];
   years: { year: number; owedEnd: number; interest: number; principal: number }[];
+  /** Owed at the end of each month (0 = at the start). */
+  owed: number[];
 }
 
 /** Costliest first; same rate: the smaller balance first (it frees its interest sooner). */
@@ -508,6 +558,7 @@ export function simulatePayoff(input: PayoffDebt[], available: number, maxMonths
     totalInterest: 0,
     cleared: [],
     years: [],
+    owed: [debts.reduce((s, d) => s + d.bal, 0)],
   };
   if (!debts.length) {
     result.months = 0;
@@ -545,6 +596,7 @@ export function simulatePayoff(input: PayoffDebt[], available: number, maxMonths
       yearPrincipal += pay;
     }
     for (const d of debts) if (d.bal <= 0.5 && d.clear === null) d.clear = month;
+    result.owed.push(debts.reduce((s, d) => s + Math.max(0, d.bal), 0));
     if (month % 12 === 0 || debts.every((d) => d.bal <= 0.5)) {
       result.years.push({
         year: Math.ceil(month / 12),

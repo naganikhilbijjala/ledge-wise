@@ -4,12 +4,14 @@ import {
   computeDebts,
   debtTotals,
   dueMonthsOf,
+  emisToLog,
   fundByMonth,
   fundLedger,
   interestDue,
   owedByAccount,
   payoffInput,
   simulatePayoff,
+  splitEmi,
   type DebtRec,
   type DebtTxnRec,
 } from "../debts";
@@ -208,5 +210,34 @@ describe("Debts workbook import", () => {
     expect(Math.round(t.yearlyInterest)).toBe(5497412);
     const l = fundLedger(txns);
     expect(Math.round(l[l.length - 1].balance)).toBe(Math.round(workbookBalance!));
+  });
+});
+
+describe("EMIs", () => {
+  const emi = debt({ id: "e", name: "ICICI Personal Loan (Venny)", kind: "EMI loan", frequency: "EMI", amount: 500000, emi: 14000, rate: 0.12 });
+  const log = [
+    txn({ date: "2026-10-11", type: "Interest", amount: 31000, debtId: "e", person: "Sunny" }),
+    txn({ date: "2026-12-11", type: "Interest", amount: 28000, debtId: "e", person: "Sunny" }),
+  ];
+  it("pays only its own month: a bigger EMI in the past does not pay the coming ones", () => {
+    const [r] = interestDue([emi], log, { from: "2026-10", to: "2027-01", today: "2026-12-28" });
+    expect(r.periods.map((p) => [p.due, p.paid, p.status])).toEqual([
+      [31000, 31000, "paid"],
+      [14000, 0, "unlogged"],
+      [28000, 28000, "paid"],
+      [14000, 0, "upcoming"],
+    ]);
+  });
+  it("lists the months with nothing logged, on the usual day", () => {
+    expect(emisToLog([emi], log, { from: "2026-10", today: "2026-12-28" })).toEqual([
+      { debtId: "e", name: emi.name, month: "2026-11", amount: 14000, date: "2026-11-11", person: "Sunny" },
+    ]);
+    const bare = emisToLog([emi], [], { from: "2026-12", today: "2026-12-28" });
+    expect(bare).toMatchObject([{ person: "Venny", date: "2026-12-28" }]);
+  });
+  it("splits this month's EMI; a past month is all interest; never more principal than is owed", () => {
+    expect(splitEmi(14000, 500000, 0.12, false)).toEqual({ interest: 5000, principal: 9000 });
+    expect(splitEmi(14000, 500000, 0.12, true)).toEqual({ interest: 14000, principal: 0 });
+    expect(splitEmi(14000, 1000, 0.12, false)).toEqual({ interest: 13000, principal: 1000 });
   });
 });

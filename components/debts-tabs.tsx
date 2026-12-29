@@ -6,6 +6,7 @@ const TABS = [
   { href: "/debts/money", label: "Money sent & paid" },
   { href: "/debts/interest", label: "Interest due" },
   { href: "/debts/payoff", label: "Payoff plan" },
+  { href: "/debts/progress", label: "Progress" },
   { href: "/loans", label: "Check against books" },
 ];
 

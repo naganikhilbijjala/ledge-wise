@@ -153,11 +153,16 @@ export default function HelpPage() {
           </li>
           <li>
             <b>Interest due</b>: a calendar of whose interest falls due each month, green when paid, red when not. Payments clear the oldest
-            month first; to pay a particular month, fill <b>For month</b>.
+            month first; to pay a particular month, fill <b>For month</b>. EMIs not in the log yet
+            are listed with a <b>Paid</b> button, which adds the lines for you.
           </li>
           <li>
             <b>Payoff plan</b>: type what can go to the debts each month. It shows what must be paid just to stand still, what is left for
             principal, the order to clear the loans (highest rate first) and when you would be debt-free - with &quot;what if&quot; amounts.
+          </li>
+          <li>
+            <b>Progress</b>: total debt at each month end against the payoff plan, interest and principal paid each month, and new loans
+            taken. A loan paid off with another loan is shown as a transfer, not as principal paid.
           </li>
           <li>
             <b>Check against books</b>: compares each lender in the Daybook with the Debts list, so a missed entry on either side shows up.

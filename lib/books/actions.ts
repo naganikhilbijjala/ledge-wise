@@ -7,11 +7,13 @@ import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { authOptions, liveUser } from "@/lib/auth";
 import { GROUPS, SETTING_GST_ACCOUNT } from "./constants";
-import { fmtAt, INDIA, isTimeZone, isValidISO } from "./dates";
+import { fmtAt, INDIA, isTimeZone, isValidISO, todayIST } from "./dates";
 import { zoneFor, zoneKey } from "./time-zone";
 import { isSeries, OTHER_SERIES, vchLabel, type VchNumber } from "./voucher";
 import { numberFor } from "./voucher-db";
-import { DEBT_KINDS, FREQUENCIES, readPayoffSettings, SETTING_PAYOFF, TXN_TYPES, type PayoffSettings } from "./debts";
+import { loadDebts } from "./debts-load";
+import { randomUUID } from "crypto";
+import { computeDebts, DEBT_KINDS, FREQUENCIES, readPayoffSettings, SETTING_PAYOFF, splitEmi, TXN_TYPES, type PayoffSettings } from "./debts";
 import { isUndoable, planRestore, redoLastFor, restoreTo, sameSnap, toSnap, undoLastFor } from "./undo";
 
 export type Result<T = { id: string }> = { ok: true; data: T } | { ok: false; error: string };
@@ -626,6 +628,71 @@ export async function deleteDebtTxn(id: string): Promise<Result> {
     const user = await requireUser();
     const before = await prisma.debtTxn.delete({ where: { id } });
     await audit(user, "delete", "debtTxn", id, `Deleted from money log: ${before.type} ${before.amount}`, before);
+    revalidateAll();
+    return { id };
+  });
+}
+
+/**
+ * "Paid" beside an EMI on the Interest due page: adds the money sent and the EMI paid with it, so the money in
+ * hand does not move. This month's EMI is split into interest and principal, so what is owed comes down.
+ */
+export async function payEmi(input: { debtId: string; month: string; date: string; amount: number; person: string }): Promise<Result> {
+  return run(async () => {
+    const user = await requireUser();
+    if (!isValidISO(input.date)) throw new Error("Enter the date");
+    if (input.date > todayIST()) throw new Error("That date has not come yet");
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month) || input.month > todayIST().slice(0, 7)) throw new Error("That month has not come yet");
+    const amount = finite(input.amount);
+    if (!amount || amount <= 0) throw new Error("Enter the EMI amount");
+    const person = clean(input.person);
+    if (!person) throw new Error("Pick who paid it");
+    const { debts, txns } = await loadDebts();
+    const row = computeDebts(debts, txns).find((r) => r.debt.id === input.debtId);
+    if (!row || row.debt.frequency !== "EMI" || row.debt.status === "Cleared") throw new Error("That is not an active EMI loan");
+    const { interest, principal } = splitEmi(amount, row.remaining, row.debt.rate, input.month < todayIST().slice(0, 7));
+    const base = { date: new Date(input.date), person, fromFund: true, note: `${row.debt.name} EMI` };
+    const lines = [
+      { ...base, type: "Sent", amount, debtId: null, forMonth: null },
+      { ...base, type: "Interest", amount: interest, debtId: row.debt.id, forMonth: input.month },
+      ...(principal > 0 ? [{ ...base, type: "Principal", amount: principal, debtId: row.debt.id, forMonth: null }] : []),
+    ];
+    const id = await prisma.$transaction(async (tx) => {
+      // one at a time per loan, so a double tap or two phones cannot add the same EMI twice
+      await tx.$queryRaw`SELECT id FROM book_debts WHERE id = ${row.debt.id} FOR UPDATE`;
+      const next = new Date(`${input.month}-01T00:00:00Z`);
+      next.setUTCMonth(next.getUTCMonth() + 1);
+      const there = await tx.debtTxn.count({
+        where: {
+          debtId: row.debt.id,
+          type: "Interest",
+          OR: [{ forMonth: input.month }, { forMonth: null, date: { gte: new Date(`${input.month}-01`), lt: next } }],
+        },
+      });
+      if (there) throw new Error("This month's EMI is already in the money log");
+      const groupId = randomUUID();
+      const at = Date.now();
+      let first = "";
+      for (const [i, data] of lines.entries()) {
+        const t = await tx.debtTxn.create({ data: { ...data, createdAt: new Date(at + i) } });
+        first ||= t.id;
+        await tx.auditLog.create({
+          data: {
+            userId: user.id,
+            userName: user.name,
+            action: "create",
+            entity: "debtTxn",
+            entityId: t.id,
+            summary: `Added to money log: ${data.type} ${data.amount} on ${input.date} (${row.debt.name} EMI)`,
+            after: JSON.parse(JSON.stringify(t)) as Prisma.InputJsonValue,
+            undoable: true,
+            groupId,
+            at: new Date(at + i),
+          },
+        });
+      }
+      return first;
+    });
     revalidateAll();
     return { id };
   });

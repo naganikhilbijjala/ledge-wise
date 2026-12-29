@@ -4,10 +4,11 @@ import { Fold, MoreText } from "@/components/fold";
 import { DataTable, type TCol } from "@/components/data-table";
 import { PrintButton } from "@/components/filters";
 import { loadDebts } from "@/lib/books/debts-load";
-import { dueTotalsByMonth, interestDue, type DueStatus } from "@/lib/books/debts";
+import { dueTotalsByMonth, emisToLog, interestDue, type DueStatus } from "@/lib/books/debts";
 import { financialYear, fmtMonth, fyRange, monthRange, todayIST } from "@/lib/books/dates";
 import { fmtMoney, fmtPct } from "@/lib/books/format";
 import { cn } from "@/lib/utils";
+import { EmiList } from "./emi-list";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
     .sort((a, b) => a.p.month.localeCompare(b.p.month) || (a.p.day ?? 0) - (b.p.day ?? 0));
   const owingTotal = owing.reduce((s, x) => s + x.p.due - x.p.paid, 0);
   const thisMonth = totals.get(month);
+  const emis = emisToLog(debts, txns, { from: start, today });
   const fyNow = financialYear(today);
   const fyStart = Number(financialYear(start + "-01").slice(0, 4));
   const fyOptions: string[] = [];
@@ -143,6 +145,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
         </div>
       </div>
       </Fold>
+      {emis.length > 0 && <EmiList rows={emis} today={today} />}
       <div className="px-4 pt-3">
         <DataTable
           countLabel="loans"
@@ -165,7 +168,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
                     const per = { Monthly: 12, Quarterly: 4, "Half yearly": 2, Yearly: 1 }[r.debt.frequency] ?? 12;
                     const how =
                       r.debt.frequency === "EMI"
-                        ? `The EMI ${fmtMoney(r.debt.emi ?? 0, { decimals: 0 })}`
+                        ? `The EMI ${fmtMoney(p.due, { decimals: 0 })}`
                         : `Still owed at the start of ${fmtMonth(m)} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} ÷ ${per} (${r.debt.frequency.toLowerCase()}) = ${fmtMoney(p.due, { decimals: 0 })}`;
                     const bankNote = ["Overdraft", "Bank loan"].includes(r.debt.kind) ? " - an estimate: the bank debits its own figure" : "";
                     return [
@@ -198,7 +201,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
         <p className="mt-2 text-xs text-gray-500">
           Hover a month to see what was paid. Due months and days come from the Debts list (Interest paid / Due month / Due day). Bank and EMI
           loans are monthly. Interest paid counts from {fmtMonth(start)}, when the money log starts. EMI months with nothing in the log are
-          shown grey and not counted as owing (they are usually auto-debited) - add them to the money log to tick them off.
+          shown grey and not counted as owing (they are usually auto-debited) - press Paid in the EMI list above to add them.
         </p>
       </div>
     </div>

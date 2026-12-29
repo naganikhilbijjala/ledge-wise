@@ -291,3 +291,17 @@
     background: white;
   }
 }
+
+/* Chart colours (Debts -> Progress): one set for light, one for dark. */
+:root {
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+}
+@media screen {
+  .dark {
+    --chart-1: #338ced;
+    --chart-2: #e76624;
+    --chart-3: #00a888;
+  }
+}
