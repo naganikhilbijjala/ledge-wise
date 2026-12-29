@@ -126,6 +126,11 @@ export default function HelpPage() {
           in, powder out, the loss works itself out. Put the batch number on the mill charge in the Daybook and the true cost of a quintal of
           powder appears on Processing and Stock.
         </p>
+        <p className="mt-2">
+          <b>Loss check:</b> Processing compares each batch with the usual loss (the middle batch) of the same kind of processing and marks it
+          red when it lost clearly more. A red row is a reason to ask, not proof: damp fingers, a different mill or a typing mistake do the
+          same. If a little goes missing from every batch, that looks usual here - weigh one batch in and out yourself to compare.
+        </p>
 
         <H>Golden rules</H>
         <ul className="list-disc space-y-1 pl-5">
