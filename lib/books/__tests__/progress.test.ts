@@ -74,7 +74,7 @@ describe("overdraft interest follows what was used", () => {
   });
   const use = drawnByMonth(ix, "OD", "2026-11-20")!;
   it("averages the closing balance over the days; in credit is nothing; lines after today are left out", () => {
-    expect(use).toEqual({ opening: 1000000, first: "2026-09", average: { "2026-09": 1100000, "2026-10": 0, "2026-11": 400000 } });
+    expect(use).toEqual({ opening: 1000000, first: "2026-09", average: { "2026-09": 1100000, "2026-10": 0, "2026-11": 400000 }, charged: {} });
   });
   it("each month is due on its own use; before the books on the opening balance, later on today's", () => {
     const od = debt({ id: "bank", kind: "Overdraft", rate: 0.0365, frequency: "Monthly", accountId: "OD" });
@@ -82,5 +82,24 @@ describe("overdraft interest follows what was used", () => {
     const [r] = interestDue(debts, [], { from: "2026-08", to: "2026-12", today: "2026-11-20" });
     expect(r.periods.map((p) => p.due)).toEqual([3100, 3300, 0, 1200, 1825]);
     expect(r.periods[2].status).toBe("paid");
+  });
+  it("past months show the real interest: money log first, then what the bank took; a small fee is not the interest", () => {
+    const books = indexBooks({
+      accounts: [
+        acc("OD", "Bank", -1000000), acc("Lender", "Lender"),
+        { ...acc("Bank Interest & Charges", "Expense"), isFinanceCost: true }, { ...acc("Interest on Loans", "Expense"), isFinanceCost: true },
+      ],
+      types: [], commodities: [], batches: [], gstAccountId: null,
+      entries: [
+        entry("2026-07-31", "OD", "Bank Interest & Charges", 3050), entry("2026-08-31", "OD", "Bank Interest & Charges", 3060),
+        entry("2026-09-05", "OD", "Bank Interest & Charges", 118), { ...entry("2026-09-06", "OD", "Interest on Loans", 9000), partyId: "Lender" },
+      ],
+    });
+    const od = debt({ id: "bank", kind: "Overdraft", rate: 0.0365, frequency: "Monthly", accountId: "OD" });
+    const log = [txn("2026-08-31", "Interest", 3000, "bank")];
+    const debts = overdraftsFromBooks([od], log, () => -1015228, (id) => drawnByMonth(books, id, "2026-10-10"));
+    const [r] = interestDue(debts, log, { from: "2026-07", to: "2026-11", today: "2026-10-10" });
+    expect(r.periods.map((p) => [p.source, p.status])).toEqual([["books", "paid"], ["log", "paid"], ["estimate", "late"], ["estimate", "due"], ["estimate", "upcoming"]]);
+    expect(r.periods.slice(0, 2).map((p) => [p.due, p.paid])).toEqual([[3050, 3050], [3000, 3000]]);
   });
 });

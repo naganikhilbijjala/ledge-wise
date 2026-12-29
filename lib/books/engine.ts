@@ -269,6 +269,8 @@ export interface OverdraftUse {
   first: string;
   /** Average drawn over the days of each month, first month to this month. */
   average: Record<string, number>;
+  /** Interest & charges the bank took from the account, by month (Daybook lines). */
+  charged: Record<string, number>;
 }
 
 /**
@@ -293,7 +295,16 @@ export function drawnByMonth(ix: BookIndex, accountId: string, today: string): O
     }
     average[month] = sum / days;
   }
-  return { opening: Math.max(0, -led.opening), first, average };
+  // Interest paid to a lender out of this account names the lender in Party, or goes to "Interest on Loans": not the bank's.
+  const charged: Record<string, number> = {};
+  for (const { entry: e, cr } of led.rows) {
+    const to = ix.account.get(e.toId);
+    if (e.fromId !== accountId || !to?.isFinanceCost) continue;
+    if (e.partyId ? e.partyId !== accountId : !/bank/i.test(to.name)) continue;
+    const m = e.date.slice(0, 7);
+    charged[m] = (charged[m] ?? 0) + cr;
+  }
+  return { opening: Math.max(0, -led.opening), first, average, charged };
 }
 
 // ---------------------------------------------------------------- CHECK column

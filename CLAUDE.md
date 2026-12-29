@@ -78,7 +78,8 @@
   (`payoffInput` takes the amount off that loan); the Debts list and the Loans page still show the loan in full.
 - An Overdraft with `accountId` owes its Daybook balance today (`overdraftsFromBooks`, applied in `loadDebts`), same as Balances;
   the stored `Debt.amount` is then ignored and not editable. Its monthly interest due = average drawn per day (`drawnByMonth` in the engine)
-  x rate x days / 365; months to come use today's balance.
+  x rate x days / 365; months to come use today's balance. That is only an estimate (~): interest in the money log, else "Bank Interest &
+  Charges" lines from the account in the Daybook, replaces it (`DuePeriod.source`).
 - EMI loans: an EMI in the log pays only its own month. "Paid" on Interest due (`payEmi`) adds Sent + Interest (+ Principal, this month only).
 - Progress (`/debts/progress`, `lib/books/progress.ts`): month-end debt, with overdrafts from their Daybook balance. Principal with fromFund = false is a loan transfer, never "principal paid". The plan line is `simulatePayoff` from the first month.
 - Loans page (`/loans`, "Check against books") compares lender balances with the debts linked by `Debt.accountId`.

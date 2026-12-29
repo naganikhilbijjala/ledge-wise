@@ -284,6 +284,8 @@ export interface DuePeriod {
   owed: number;
   /** Overdraft worked out day by day: the days in the month. */
   days?: number;
+  /** Bank interest: where the real figure came from (money log or Daybook), or that it is only an estimate. */
+  source?: "log" | "books" | "estimate";
 }
 
 export interface DebtDue {
@@ -324,6 +326,8 @@ export function dueMonthsOf(d: DebtRec, from: string, to: string): string[] {
  * Interest due per debt per month, and how much of it is paid.
  * The amount due is worked out on what was still owed at the start of that month - or, for an overdraft that
  * follows the Daybook, on the average drawn over the days of the month (months to come: today's balance).
+ * Bank interest is only estimated until the real figure is known: what was paid in the money log, else what the
+ * bank took from the overdraft in the Daybook, then replaces the estimate.
  * Interest payments are matched to dues like the Receivables page matches bills: a payment
  * with "For month" set goes to that month; the rest clear the oldest unpaid month first.
  */
@@ -394,6 +398,16 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
       x.paid = r0(x.paid);
       // the EMI can change over the years, so a month with its EMI in the log is paid, at what was really paid
       if (emi && x.paid > 0) x.due = x.paid = Math.max(x.due, x.paid);
+      if (bank && !emi) {
+        const taken = r0(d.use?.charged[x.month] ?? 0);
+        if (x.paid > 0) x.source = "log";
+        // much less than the interest can be is only a fee (SMS, cheque book), not the month's interest
+        else if (taken > 0 && taken >= x.due / 2) {
+          x.source = "books";
+          x.paid = taken;
+        } else x.source = "estimate";
+        if (x.source !== "estimate") x.due = x.paid;
+      }
       x.status =
         x.due > 0 && (x.paid >= x.due - 1 || (bank && x.paid > 0))
           ? "paid"
