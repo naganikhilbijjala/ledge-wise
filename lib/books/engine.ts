@@ -9,7 +9,7 @@
  * and negative when Cr (you owe it / it is income).
  */
 import { LAST_VOUCHER_BEFORE_NARRATION } from "./constants";
-import { addDays, daysBetween, monthEnd, monthStart, monthKey } from "./dates";
+import { addDays, daysBetween, monthEnd, monthRange, monthStart, monthKey } from "./dates";
 import { round2 } from "./format";
 import type { VchNumber } from "./voucher";
 
@@ -259,6 +259,41 @@ export function computeLedger(
     r.running = run;
   }
   return { account, opening: round2(opening), rows, closing: run, qtyIn, qtyOut };
+}
+
+/** How much of an overdraft was used: see drawnByMonth. */
+export interface OverdraftUse {
+  /** Drawn before the first Daybook line (the opening balance). */
+  opening: number;
+  /** First month with a Daybook line. */
+  first: string;
+  /** Average drawn over the days of each month, first month to this month. */
+  average: Record<string, number>;
+}
+
+/**
+ * Average amount drawn from an overdraft in each month, day by day on the closing balance (banks charge
+ * interest on that). Days in credit count as nothing drawn; the rest of this month is taken at today's balance.
+ */
+export function drawnByMonth(ix: BookIndex, accountId: string, today: string): OverdraftUse | null {
+  const led = computeLedger(ix, accountId, { to: today });
+  if (!led) return null;
+  const closing = new Map(led.rows.map((r) => [r.entry.date, r.running]));
+  const first = (led.rows[0]?.entry.date ?? today).slice(0, 7);
+  let bal = led.opening;
+  const average: Record<string, number> = {};
+  for (const month of monthRange(`${first}-01`, today)) {
+    const end = monthEnd(month);
+    let sum = 0;
+    let days = 0;
+    for (let d = `${month}-01`; d <= end; d = addDays(d, 1)) {
+      bal = closing.get(d) ?? bal;
+      sum += Math.max(0, -bal);
+      days++;
+    }
+    average[month] = sum / days;
+  }
+  return { opening: Math.max(0, -led.opening), first, average };
 }
 
 // ---------------------------------------------------------------- CHECK column

@@ -169,7 +169,9 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
                     const how =
                       r.debt.frequency === "EMI"
                         ? `The EMI ${fmtMoney(p.due, { decimals: 0 })}`
-                        : `Still owed at the start of ${fmtMonth(m)} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} ÷ ${per} (${r.debt.frequency.toLowerCase()}) = ${fmtMoney(p.due, { decimals: 0 })}`;
+                        : p.days
+                          ? `Average overdraft used in ${fmtMonth(m)}${m === month ? " (rest of the month at today's balance)" : ""} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} × ${p.days} days ÷ 365 = ${fmtMoney(p.due, { decimals: 0 })}`
+                          : `Still owed at the start of ${fmtMonth(m)} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} ÷ ${per} (${r.debt.frequency.toLowerCase()}) = ${fmtMoney(p.due, { decimals: 0 })}`;
                     const bankNote = ["Overdraft", "Bank loan"].includes(r.debt.kind) ? " - an estimate: the bank debits its own figure" : "";
                     return [
                       m,
@@ -200,7 +202,8 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
         />
         <p className="mt-2 text-xs text-gray-500">
           Hover a month to see what was paid. Due months and days come from the Debts list (Interest paid / Due month / Due day). Bank and EMI
-          loans are monthly. Interest paid counts from {fmtMonth(start)}, when the money log starts. EMI months with nothing in the log are
+          loans are monthly. An overdraft linked to its bank account is worked out on what was drawn each day in the Daybook; the months to
+          come use today&apos;s balance, so they look the same until then. Interest paid counts from {fmtMonth(start)}, when the money log starts. EMI months with nothing in the log are
           shown grey and not counted as owing (they are usually auto-debited) - press Paid in the EMI list above to add them.
         </p>
       </div>

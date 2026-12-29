@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { indexBooks, type BookAccount, type BookEntry } from "../engine";
+import { drawnByMonth, indexBooks, type BookAccount, type BookEntry } from "../engine";
 import { computeProgress } from "../progress";
-import type { DebtRec, DebtTxnRec } from "../debts";
+import { interestDue, overdraftsFromBooks, type DebtRec, type DebtTxnRec } from "../debts";
 
 const acc = (id: string, group: string, opening = 0): BookAccount => ({
   id, name: id, group, opening, creditDays: null, phone: null, notes: null, interestRate: null,
@@ -59,5 +59,28 @@ describe("progress", () => {
   it("the plan starts from the first month's debt and goes down", () => {
     expect(p.months[0].plan).toBe(1300000);
     expect(p.months[1].plan).toBeCloseTo(1300000 - (50000 - 13000), 0);
+  });
+});
+
+describe("overdraft interest follows what was used", () => {
+  const ix = indexBooks({
+    accounts: [acc("OD", "Bank", -1000000), acc("Shop", "Customer")],
+    types: [], commodities: [], batches: [], gstAccountId: null,
+    // 10 lakh drawn; 12 lakh from 16 Sep; paid off and in credit from 1 Oct; 6 lakh again from 11 Nov
+    entries: [
+      entry("2026-09-16", "OD", "Shop", 200000), entry("2026-10-01", "Shop", "OD", 1300000), entry("2026-11-11", "OD", "Shop", 700000),
+      entry("2026-12-01", "OD", "Shop", 999999),
+    ],
+  });
+  const use = drawnByMonth(ix, "OD", "2026-11-20")!;
+  it("averages the closing balance over the days; in credit is nothing; lines after today are left out", () => {
+    expect(use).toEqual({ opening: 1000000, first: "2026-09", average: { "2026-09": 1100000, "2026-10": 0, "2026-11": 400000 } });
+  });
+  it("each month is due on its own use; before the books on the opening balance, later on today's", () => {
+    const od = debt({ id: "bank", kind: "Overdraft", rate: 0.0365, frequency: "Monthly", accountId: "OD" });
+    const debts = overdraftsFromBooks([od], [], () => -600000, () => use);
+    const [r] = interestDue(debts, [], { from: "2026-08", to: "2026-12", today: "2026-11-20" });
+    expect(r.periods.map((p) => p.due)).toEqual([3100, 3300, 0, 1200, 1825]);
+    expect(r.periods[2].status).toBe("paid");
   });
 });

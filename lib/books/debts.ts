@@ -8,6 +8,8 @@
 //   Payoff plan       how long the debts take to clear if the surplus goes to the
 //                     costliest loan first (avalanche)
 
+import type { OverdraftUse } from "./engine";
+
 export const DEBT_KINDS = ["Private loan", "Overdraft", "EMI loan", "Bank loan", "Lent out"] as const;
 export const FREQUENCIES = ["Monthly", "Quarterly", "Half yearly", "Yearly", "EMI", "None"] as const;
 export const TXN_TYPES = ["Sent", "Interest", "Principal", "Other"] as const;
@@ -40,6 +42,8 @@ export interface DebtRec {
   sortOrder: number;
   /** Overdraft linked to a bank account: the amount is its Daybook balance, not a typed figure. */
   fromBooks?: boolean;
+  /** Such an overdraft: how much of it was used each month, for the interest. */
+  use?: OverdraftUse | null;
 }
 
 export interface DebtTxnRec {
@@ -77,12 +81,12 @@ const BANK_KINDS = ["Overdraft", "Bank loan"];
  * An overdraft goes up and down every day, so one linked to its bank account always owes what the Daybook says
  * (same figure as the Balances page). `balance` is signed: minus = drawn.
  */
-export function overdraftsFromBooks(debts: DebtRec[], txns: DebtTxnRec[], balance: (accountId: string) => number | undefined): DebtRec[] {
+export function overdraftsFromBooks(debts: DebtRec[], txns: DebtTxnRec[], balance: (accountId: string) => number | undefined, use?: (accountId: string) => OverdraftUse | null): DebtRec[] {
   const principal = principalBy(txns);
   return debts.map((d) => {
     const bal = d.kind === "Overdraft" && d.status !== "Cleared" && d.accountId ? balance(d.accountId) : undefined;
     if (bal === undefined) return d;
-    return { ...d, amount: Math.max(0, -bal) + d.paidBefore + (principal.get(d.id) ?? 0), fromBooks: true };
+    return { ...d, amount: Math.max(0, -bal) + d.paidBefore + (principal.get(d.id) ?? 0), fromBooks: true, use: use?.(d.accountId!) };
   });
 }
 
@@ -276,8 +280,10 @@ export interface DuePeriod {
   due: number;
   paid: number;
   status: DueStatus;
-  /** What was still owed at the start of the month (the due is worked out on this). */
+  /** What was still owed at the start of the month (the due is worked out on this), or the average drawn if `days` is set. */
   owed: number;
+  /** Overdraft worked out day by day: the days in the month. */
+  days?: number;
 }
 
 export interface DebtDue {
@@ -316,7 +322,8 @@ export function dueMonthsOf(d: DebtRec, from: string, to: string): string[] {
 
 /**
  * Interest due per debt per month, and how much of it is paid.
- * The amount due is worked out on what was still owed at the start of that month.
+ * The amount due is worked out on what was still owed at the start of that month - or, for an overdraft that
+ * follows the Daybook, on the average drawn over the days of the month (months to come: today's balance).
  * Interest payments are matched to dues like the Receivables page matches bills: a payment
  * with "For month" set goes to that month; the rest clear the oldest unpaid month first.
  */
@@ -336,6 +343,11 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
     const p = periodsPerYear(d.frequency);
     const periods: DuePeriod[] = months.map((m) => {
       const before = own.filter((t) => t.type === "Principal" && t.date < `${m}-01`).reduce((s, t) => s + t.amount, 0);
+      if (d.use && p === 12 && m <= todayM) {
+        const drawn = m < d.use.first ? d.use.opening : d.use.average[m] ?? 0;
+        const days = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
+        return { month: m, day: d.dueDay, due: r0((drawn * d.rate * days) / 365), paid: 0, status: "upcoming", owed: r0(drawn), days };
+      }
       const owed = Math.max(0, d.amount - d.paidBefore - before);
       const due = d.frequency === "EMI" ? d.emi ?? 0 : r0((owed * d.rate) / p);
       return { month: m, day: d.dueDay, due, paid: 0, status: "upcoming", owed };
