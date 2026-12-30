@@ -46,6 +46,7 @@ export async function loadDebts(): Promise<{ debts: DebtRec[]; txns: DebtTxnRec[
     fromFund: t.fromFund,
     note: t.note,
     seq: i,
+    entered: toISO(t.createdAt),
   }));
   const today = todayIST();
   const balances = computeBalances(ix, { upTo: today });

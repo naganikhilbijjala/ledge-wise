@@ -1,5 +1,5 @@
 import { loadIndex } from "@/lib/books/load";
-import { computeStock, computeStockLedger } from "@/lib/books/engine";
+import { computeStock, computeStockLedger, stockBelowZero } from "@/lib/books/engine";
 import { vchLabel } from "@/lib/books/voucher";
 import type { StockLedgerView } from "./stock-ledger";
 import { StockSheet, type StockGridRow } from "./stock-sheet";
@@ -43,6 +43,7 @@ export default async function StockPage() {
       opening: c.openingQty,
       otherLoss: c.otherLoss,
       closing: l.closing,
+      below: stockBelowZero(l),
       months: l.months,
       lines: l.lines.map((x) => ({
         key: x.key,

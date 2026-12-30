@@ -169,6 +169,7 @@ export function EntryForm(p: Props) {
     commodityId: f.commodityId,
     qty: qty || null,
     narration: f.narration.trim() || null,
+    entered: p.entry?.entered,
   };
   const askNarration = narrationMissing(t, { ...draft, narration: null });
   const gst = amount === null ? 0 : gstOf({ amount, gstRate: draft.gstRate, gstOverride: draft.gstOverride });

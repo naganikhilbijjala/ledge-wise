@@ -7,6 +7,7 @@ import { RowStatusCell } from "@/components/grid/row-status";
 import { UNITS } from "@/lib/books/constants";
 import { fm, fm2, fmtMoney, fmtPct, fmtQty, fq, parseUserNumber } from "@/lib/books/format";
 import { deleteCommodity, saveCommodity } from "@/lib/books/actions";
+import { fmtDate } from "@/lib/books/dates";
 import { cn } from "@/lib/utils";
 import { StockLedger, type StockLedgerView } from "./stock-ledger";
 
@@ -176,6 +177,8 @@ export function StockSheet({ rows, totalValue, ledgers }: { rows: StockGridRow[]
     [st, sheet.onDelete],
   );
   const negative = rows.filter((r) => r.calc && r.calc.closing < -0.0005);
+  // below zero on some day in the past, though the closing stock is fine (those in the red box are left out)
+  const wasBelow = ledgers.filter((l) => l.below.length > 0 && !negative.some((r) => r.id === l.id));
 
   return (
     <div className="px-3 pb-6 pt-3">
@@ -190,6 +193,25 @@ export function StockSheet({ rows, totalValue, ledgers }: { rows: StockGridRow[]
         <div className="mb-2 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
           Negative stock for {negative.map((r) => r.name).join(", ")}: more was sold or milled than you had. Usually a quantity typed on a
           money-only row, or a sale tagged with the wrong commodity.
+        </div>
+      )}
+      {wasBelow.length > 0 && (
+        <div className="mb-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <b>Stock went below zero:</b>
+          <ul className="list-disc pl-5">
+            {wasBelow.map((l) => (
+              <li key={l.id}>
+                {l.name}:{" "}
+                {l.below
+                  .slice(0, 3)
+                  .map((b) => `${b.from ? fmtDate(b.from) : "the start"} to ${b.until ? fmtDate(b.until) : "now"} (lowest ${fmtQty(b.lowest)})`)
+                  .join(", ")}
+                {l.below.length > 3 && ` and ${l.below.length - 3} more times`}
+              </li>
+            ))}
+          </ul>
+          You cannot sell or mill what you do not have: the opening stock is too low, a purchase or batch is missing, or a date is wrong.
+          Click the item below to see where.
         </div>
       )}
       <div

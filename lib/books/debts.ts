@@ -61,6 +61,8 @@ export interface DebtTxnRec {
   note: string | null;
   /** For a stable order of entries on the same day. */
   seq?: number;
+  /** The day it was first saved (left out = not saved yet). */
+  entered?: string;
 }
 
 const r0 = (n: number) => Math.round(n);

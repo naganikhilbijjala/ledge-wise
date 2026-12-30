@@ -7,7 +7,7 @@ import { RowStatusCell } from "@/components/grid/row-status";
 import { Fold } from "@/components/fold";
 import { cn } from "@/lib/utils";
 import { checkLoss, lossPctOf, lossSummary, pairOf, twoStepLosses, usualLosses } from "@/lib/books/loss";
-import { fmtDate, fmtMonth, parseUserDate, todayIST } from "@/lib/books/dates";
+import { dateWarning, fmtDate, fmtMonth, parseUserDate, todayIST } from "@/lib/books/dates";
 import { fm, fm2, fmtMoney, fmtPct, fmtQty, fq, parseUserNumber } from "@/lib/books/format";
 import { deleteBatch, saveBatch } from "@/lib/books/actions";
 
@@ -31,6 +31,7 @@ export interface BatchRow extends SheetRow {
   inputRate?: number;
   inputRateFrom?: string;
   expenseLines?: number;
+  entered?: string;
 }
 
 function nextBatchNo(prev: string | undefined): string {
@@ -91,9 +92,11 @@ export function ProcessingSheet({
   }, []);
   const usual = useMemo(() => usualLosses(sheet.rows), [sheet.rows]);
   const check = useCallback((r: BatchRow) => checkLoss(r, usual, allow / 100), [usual, allow]);
-  const flagged = useCallback((r: BatchRow) => ["high", "gain"].includes(check(r).state), [check]);
+  const badLoss = useCallback((r: BatchRow) => ["high", "gain"].includes(check(r).state), [check]);
+  const wrongDate = useCallback((r: BatchRow) => dateWarning(r.date, todayIST(), r.entered), []);
+  const flagged = useCallback((r: BatchRow) => badLoss(r) || !!wrongDate(r), [badLoss, wrongDate]);
   const unitOf = useCallback((id: string | null) => (id ? com.get(id)?.unit ?? "" : ""), [com]);
-  const checkText = useCallback(
+  const lossText = useCallback(
     (r: BatchRow) => {
       const c = check(r);
       const u = usual.get(pairOf(r));
@@ -104,6 +107,13 @@ export function ProcessingSheet({
       return u === undefined ? "Very high loss" : `HIGH: usual ${fmtPct(u)}, about ${fmtQty(c.extraQty)} ${unitOf(r.inputCommodityId)} extra lost`;
     },
     [check, usual, unitOf],
+  );
+  const checkText = useCallback(
+    (r: BatchRow) => {
+      const d = wrongDate(r);
+      return !d ? lossText(r) : badLoss(r) ? `${d}. ${lossText(r)}` : d;
+    },
+    [wrongDate, badLoss, lossText],
   );
 
   const columns = useMemo<GridColumn<BatchRow>[]>(() => {
@@ -125,6 +135,7 @@ export function ProcessingSheet({
           const d = parseUserDate(s, r.date ?? todayIST());
           return d ? { ...r, date: d } : "Type a date like 05/08/2026";
         },
+        cellClass: (r) => (wrongDate(r) ? "font-semibold text-red-700" : undefined),
       },
       {
         key: "mill",
@@ -202,13 +213,13 @@ export function ProcessingSheet({
         align: "right",
         text: (r) => (loss(r) !== null && r.inputQty ? fmtPct(loss(r)! / r.inputQty) : ""),
         formula: (r) => (loss(r) !== null && r.inputQty ? `Loss Qty ${fq(loss(r))} ÷ Input Qty ${fq(r.inputQty)} = ${fmtPct(loss(r)! / r.inputQty)}` : null),
-        cellClass: (r) => (flagged(r) ? "font-semibold text-red-700" : undefined),
+        cellClass: (r) => (badLoss(r) ? "font-semibold text-red-700" : undefined),
       },
       {
         key: "check",
         phone: 4,
-        header: "Loss check",
-        title: "Compares the loss with the usual loss of the same kind of processing",
+        header: "Check",
+        title: "Compares the loss with the usual loss of the same kind of processing, and looks for a wrong year in the date",
         width: 210,
         kind: "readonly",
         text: checkText,
@@ -267,7 +278,7 @@ export function ProcessingSheet({
       },
       { key: "notes", header: "Notes", width: 200, kind: "text", text: (r) => r.notes ?? "", parse: (r, s) => ({ ...r, notes: s.trim() || null }) },
     ];
-  }, [acc, com, comOptions, millOptions, usual, allow, check, checkText, flagged]);
+  }, [acc, com, comOptions, millOptions, usual, allow, check, checkText, flagged, badLoss, wrongDate]);
 
   // ---- filters ----
   const [pair, setPair] = useState("");

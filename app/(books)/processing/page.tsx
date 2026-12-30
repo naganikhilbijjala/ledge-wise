@@ -24,6 +24,7 @@ export default async function ProcessingPage() {
     outputCommodityId: b.batch.outputCommodityId,
     outputQty: b.batch.outputQty,
     notes: b.batch.notes,
+    entered: b.batch.entered,
     inputCost: b.inputCost,
     processingCost: b.processingCost,
     totalCost: b.totalCost,

@@ -6,7 +6,7 @@ import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { MoreText } from "@/components/fold";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { TXN_TYPES } from "@/lib/books/debts";
-import { fmtDate, fmtMonth, parseUserDate, todayIST } from "@/lib/books/dates";
+import { dateWarning, fmtDate, fmtMonth, parseUserDate, todayIST } from "@/lib/books/dates";
 import { fm, fmtMoney, parseUserNumber } from "@/lib/books/format";
 import { deleteDebtTxn, saveDebtTxn } from "@/lib/books/actions";
 import { cn } from "@/lib/utils";
@@ -20,7 +20,10 @@ export interface TxnRowUI extends SheetRow {
   forMonth: string | null;
   fromFund: boolean;
   note: string | null;
+  entered?: string;
 }
+
+const wrongDate = (r: TxnRowUI) => (r.amount ? dateWarning(r.date, todayIST(), r.entered) : null);
 
 const TYPE_HINT: Record<string, string> = {
   Sent: "money sent to Nana (in)",
@@ -112,6 +115,7 @@ export function MoneySheet({
           const d = parseUserDate(s, r.date ?? todayIST());
           return d ? { ...r, date: d } : "Type a date like 05/08/2026";
         },
+        cellClass: (r) => (wrongDate(r) ? "bg-red-50 font-semibold text-red-700" : undefined),
       },
       {
         key: "type",
@@ -255,12 +259,21 @@ export function MoneySheet({
     [st, sheet.onDelete],
   );
 
+  const wrong = sheet.rows.filter(wrongDate);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col px-3 pb-2 pt-2">
       <MoreText className="mb-2 text-sm text-gray-500">
         Every time money is sent to Nana, add a <b className="text-green-700">Sent</b> line. Every interest or loan payment is a line too - pick the
         loan, so the Debts list and Interest due update. Newest lines are at the bottom; add new ones on the blank row.
       </MoreText>
+      {wrong.length > 0 && (
+        <div className="mb-2 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
+          Check the year of {wrong.length === 1 ? "this line" : `these ${wrong.length} lines`}:{" "}
+          {wrong.slice(0, 5).map((r) => `${fmtDate(r.date)} ${r.type} ${fmtMoney(r.amount, { decimals: 0 })}`).join(", ")}
+          {wrong.length > 5 && ` and ${wrong.length - 5} more`}. The date is in the future, or almost a year before it was typed.
+        </div>
+      )}
       <DataGrid
         className="flex-1"
         rows={sheet.rows}

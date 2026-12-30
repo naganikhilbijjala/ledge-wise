@@ -131,6 +131,10 @@ export default function HelpPage() {
           red when it lost clearly more. A red row is a reason to ask, not proof: damp fingers, a different mill or a typing mistake do the
           same. If a little goes missing from every batch, that looks usual here - weigh one batch in and out yourself to compare.
         </p>
+        <p className="mt-2">
+          <b>Date check:</b> a date in the future, or almost a year before the day it was typed, is marked in red on the Daybook, Processing and
+          Money sent &amp; paid. It is nearly always the wrong year. It only warns; the line is still saved.
+        </p>
 
         <H>Golden rules</H>
         <ul className="list-disc space-y-1 pl-5">
@@ -184,7 +188,8 @@ export default function HelpPage() {
           </li>
           <li>
             <b>Stock</b>: opening quantity and rate for each commodity, and Other Loss after a physical count. Click an item to see its
-            ledger below: monthly totals with average purchase and sale rate, then every purchase, sale and batch.
+            ledger below: monthly totals with average purchase and sale rate, then every purchase, sale and batch. A yellow box says when an
+            item went below zero: the opening stock is too low, a purchase or batch is missing, or a date is wrong.
           </li>
           <li>
             <b>Rules &amp; Settings</b>: which accounts belong on each side of a transaction type, the GST account, and logins.

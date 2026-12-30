@@ -73,6 +73,7 @@ export async function loadBooks(): Promise<Books> {
       commodityId: e.commodityId,
       qty: nn(e.qty),
       narration: e.narration,
+      entered: toISO(e.createdAt),
     })),
     batches: batches.map((b) => ({
       id: b.id,
@@ -85,6 +86,7 @@ export async function loadBooks(): Promise<Books> {
       outputQty: nn(b.outputQty),
       notes: b.notes,
       sortOrder: b.sortOrder,
+      entered: toISO(b.createdAt),
     })),
     gstAccountId: gst?.value ?? null,
   };

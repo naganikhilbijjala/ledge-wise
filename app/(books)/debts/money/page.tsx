@@ -39,6 +39,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
     forMonth: r.txn.forMonth,
     fromFund: r.txn.fromFund,
     note: r.txn.note,
+    entered: r.txn.entered,
   }));
   const peopleList = [...new Set([...PEOPLE, ...txns.map((t) => t.person).filter((p): p is string => !!p)])];
 

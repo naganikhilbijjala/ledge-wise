@@ -29,6 +29,7 @@ export interface EntryRow extends SheetRow, VchNumber {
   commodityId: string | null;
   qty: number | null;
   narration: string | null;
+  entered?: string;
 }
 
 interface Props {

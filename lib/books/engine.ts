@@ -9,7 +9,7 @@
  * and negative when Cr (you owe it / it is income).
  */
 import { LAST_VOUCHER_BEFORE_NARRATION } from "./constants";
-import { addDays, daysBetween, monthEnd, monthRange, monthStart, monthKey } from "./dates";
+import { addDays, dateWarning, daysBetween, monthEnd, monthRange, monthStart, monthKey } from "./dates";
 import { round2 } from "./format";
 import type { VchNumber } from "./voucher";
 
@@ -70,6 +70,8 @@ export interface BookEntry extends VchNumber {
   commodityId: string | null;
   qty: number | null;
   narration: string | null;
+  /** The day it was first saved (left out = not saved yet). */
+  entered?: string;
 }
 
 export interface BookBatch {
@@ -83,6 +85,8 @@ export interface BookBatch {
   outputQty: number | null;
   notes: string | null;
   sortOrder: number;
+  /** The day it was first saved (left out = not saved yet). */
+  entered?: string;
 }
 
 export interface Books {
@@ -323,6 +327,8 @@ export interface EntryDraft {
   commodityId: string | null;
   qty: number | null;
   narration: string | null;
+  /** The day it was first saved (left out = not saved yet). */
+  entered?: string;
 }
 
 /** A narration that says something - a lone "." or "-" does not count. */
@@ -340,7 +346,7 @@ function groupsText(groups: string[]): string {
 
 /**
  * Same checks, same order and same wording as the workbook's Check column
- * (plus the narration check, which the workbook does not have - last, so it never hides another problem).
+ * (plus the old-date and narration checks, which the workbook does not have - last, so they never hide another problem).
  * Returns "OK" or the first problem. It warns; it never blocks saving.
  */
 export function checkEntry(
@@ -369,7 +375,8 @@ export function checkEntry(
   if (!pos(e.qty) && t.needsQty) return "Enter the quantity";
   if (e.gstRate !== null && e.gstRate !== undefined && !Number.isFinite(e.gstRate))
     return "GST % must be a number - or leave it blank";
-  if (ctx.today && e.date > ctx.today) return "Date is in the future - check the year";
+  const wrongDate = ctx.today ? dateWarning(e.date, ctx.today, e.entered) : null;
+  if (wrongDate) return wrongDate;
   if (narrationMissing(t, e)) return "Write a narration - what it was for";
   return "OK";
 }
@@ -600,6 +607,31 @@ export function computeStockLedger(ix: BookIndex, commodityId: string): StockLed
     if (l.kind === "sold") m.saleValue += l.amount ?? 0;
   }
   return { commodity, lines, months, closing: run - commodity.otherLoss };
+}
+
+/** A stretch of days on which the books say there was less than nothing of an item. */
+export interface BelowZero {
+  from: string;
+  /** The day it was back at zero or more; null = still below. */
+  until: string | null;
+  lowest: number;
+}
+
+/** When did the stock go below zero? Looked at once a day, after everything of that day. */
+export function stockBelowZero(ledger: StockLedger): BelowZero[] {
+  const out: BelowZero[] = [];
+  let open: BelowZero | null = null;
+  ledger.lines.forEach((l, i) => {
+    if (ledger.lines[i + 1]?.date === l.date) return; // not the last line of the day
+    if (l.balance < -0.0005) {
+      if (!open) out.push((open = { from: l.date, until: null, lowest: l.balance }));
+      open.lowest = Math.min(open.lowest, l.balance);
+    } else if (open) {
+      open.until = l.date;
+      open = null;
+    }
+  });
+  return out;
 }
 
 // ---------------------------------------------------------------- RECEIVABLES

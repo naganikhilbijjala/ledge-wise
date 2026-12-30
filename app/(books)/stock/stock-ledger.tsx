@@ -12,6 +12,8 @@ export interface StockLedgerView {
   opening: number;
   otherLoss: number;
   closing: number;
+  /** Stretches of days the stock was below zero. */
+  below: { from: string; until: string | null; lowest: number }[];
   months: { month: string; opening: number; bought: number; purchaseValue: number; made: number; used: number; sold: number; saleValue: number; closing: number }[];
   lines: {
     key: string;

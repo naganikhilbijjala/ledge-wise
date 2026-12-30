@@ -21,6 +21,20 @@ export function daysBetween(a: string, b: string): number {
   return dayNumber(b) - dayNumber(a);
 }
 
+/** An entry is normally typed within days; one dated this long before it was typed has the wrong year. */
+const OLD_DAYS = 330;
+
+/**
+ * What looks wrong about a date someone typed, or null. `entered` = the day the row was first saved (new row: today),
+ * so a row that was right when typed is not flagged a year later. It warns; it never blocks saving.
+ */
+export function dateWarning(date: string | null | undefined, today: string, entered?: string): string | null {
+  if (!date) return null;
+  if (date > today) return "Date is in the future - check the year";
+  if (daysBetween(date, entered ?? today) > OLD_DAYS) return `Date is ${fmtDate(date)} - check the year`;
+  return null;
+}
+
 export function addDays(iso: string, days: number): string {
   return new Date((dayNumber(iso) + days) * 86400000).toISOString().slice(0, 10);
 }

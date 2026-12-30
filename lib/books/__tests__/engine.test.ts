@@ -7,13 +7,14 @@ import {
   computePnl,
   computeStock,
   computeStockLedger,
+  stockBelowZero,
   indexBooks,
   type BookAccount,
   type BookEntry,
   type BookType,
   type Books,
 } from "@/lib/books/engine";
-import { parseUserDate } from "@/lib/books/dates";
+import { dateWarning, parseUserDate } from "@/lib/books/dates";
 
 const acc = (id: string, group: string, opening = 0, extra: Partial<BookAccount> = {}): BookAccount => ({
   id,
@@ -139,6 +140,16 @@ describe("check column", () => {
   it("asks for the bill number on a credit sale", () => expect(checkEntry(ix, { ...base, billNo: "" })).toBe("Enter the Bill No"));
   it("asks for quantity where goods move", () => expect(checkEntry(ix, { ...base, qty: null })).toBe("Enter the quantity"));
   it("flags a future date", () => expect(checkEntry(ix, { ...base, date: "2027-10-10" }, { today: "2026-12-23" })).toMatch(/future/));
+  it("flags a date almost a year before it was typed, but not an old entry that was right", () => {
+    const today = "2026-12-29";
+    expect(checkEntry(ix, { ...base, date: "2025-10-14" }, { today })).toBe("Date is 14/10/2025 - check the year");
+    expect(checkEntry(ix, { ...base, date: "2026-04-01" }, { today })).toBe("OK");
+    expect(checkEntry(ix, { ...base, date: "2026-10-14", entered: "2026-10-15" }, { today: "2028-01-01" })).toBe("OK");
+    expect(checkEntry(ix, { ...base, date: "2025-10-14", entered: "2026-10-15" }, { today: "2028-01-01" })).toMatch(/check the year/);
+    expect(dateWarning(null, today)).toBeNull();
+    expect(dateWarning(today, today)).toBeNull();
+    expect(dateWarning("2026-12-30", today)).toMatch(/future/);
+  });
   it("asks for a narration only on types that need one", () => {
     const other = type("Other", [], [], { needsNarration: true });
     const ix2 = { account: ix.account, type: new Map([...ix.type, [other.id, other]]) };
@@ -184,6 +195,20 @@ describe("stock", () => {
     const st = computeStock(ix);
     expect(l.closing).toBe(st.byCommodity.get("Powder")!.closing);
     expect(computeStockLedger(ix, "Fine")!.closing).toBe(st.byCommodity.get("Fine")!.closing);
+  });
+  it("says when stock went below zero, by the end of each day", () => {
+    const sell = (d: string, qty: number) => entry(d, "Credit Sale", "Sale", "Ravi", 1, { commodityId: "Powder", qty, billNo: "B" });
+    const buy = (d: string, qty: number) => entry(d, "Purchase", "Farmer", "Purchase", 1, { commodityId: "Powder", qty });
+    const below = (es: BookEntry[]) => {
+      const b = books(es);
+      b.commodities = [{ ...b.commodities[0], id: "Powder", name: "Powder", openingQty: 10, otherLoss: 0 }];
+      return stockBelowZero(computeStockLedger(indexBooks(b), "Powder")!);
+    };
+    expect(below([sell("2026-08-01", 12), buy("2026-08-01", 2)])).toEqual([]); // the same day evens out
+    expect(below([sell("2026-08-01", 11), sell("2026-08-05", 2), buy("2026-08-09", 3), sell("2026-08-10", 4)])).toEqual([
+      { from: "2026-08-01", until: "2026-08-09", lowest: -3 },
+      { from: "2026-08-10", until: null, lowest: -4 },
+    ]);
   });
   it("a batch's input costs the average of what was bought and what was made; no cost appears from nowhere", () => {
     const com = (id: string, openingQty = 0, openingRate = 0) => ({ ...books([]).commodities[0], id, name: id, openingQty, openingRate });
