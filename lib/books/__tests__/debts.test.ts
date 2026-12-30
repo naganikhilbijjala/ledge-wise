@@ -168,6 +168,16 @@ describe("interest due - matching", () => {
     ]);
     expect(r.extra).toBe(28750);
   });
+  it("a cleared loan was settled for what was paid: nothing is left unpaid", () => {
+    const d = debt({ id: "c", amount: 1000000, rate: 0.15, frequency: "Monthly", dueDay: 10, status: "Cleared", clearedOn: "2026-10-17" });
+    const t = [txn({ date: "2026-08-11", type: "Interest", amount: 12500, debtId: "c" }), txn({ date: "2026-10-06", type: "Interest", amount: 9585, debtId: "c" })];
+    const [r] = interestDue([d], t, { from: "2026-08", to: "2026-12", today: "2026-12-29" });
+    expect(r.periods.map((p) => [p.month, p.due, p.paid, p.status])).toEqual([
+      ["2026-08", 12500, 12500, "paid"],
+      ["2026-09", 9585, 9585, "paid"],
+      ["2026-10", 0, 0, "paid"],
+    ]);
+  });
   it("month by month: named lenders, every-month interest and EMIs apart, with the date paid", () => {
     const rows = interestDue(
       [

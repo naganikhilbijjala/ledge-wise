@@ -336,6 +336,7 @@ export function dueMonthsOf(d: DebtRec, from: string, to: string): string[] {
  * with "For month" set goes to that month; the rest clear the oldest unpaid month first, but never a month after
  * the payment. A payment bigger than what was due by then (an older rate, or older years) shows in full in the month
  * it paid (`over`); one that found nothing due at all is `extra`.
+ * A Cleared loan was settled for what was paid, so nothing on it is left unpaid.
  */
 export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: string; to: string; today: string }): DebtDue[] {
   const horizon = addMonths(mk(opts.today), 36) > opts.to ? addMonths(mk(opts.today), 36) : opts.to;
@@ -419,6 +420,7 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
         x.paid += x.over;
       }
       x.paid = r0(x.paid);
+      if (d.status === "Cleared" && x.paid < x.due) x.due = x.paid;
       // the EMI can change over the years, so a month with its EMI in the log is paid, at what was really paid
       if (emi && x.paid > 0) x.due = x.paid = Math.max(x.due, x.paid);
       if (bank && !emi) {
