@@ -4,6 +4,7 @@ import {
   computeBalances,
   computeLedger,
   computeReceivables,
+  computePnl,
   computeStock,
   indexBooks,
   type BookAccount,
@@ -162,6 +163,26 @@ describe("stock", () => {
     const row = computeStock(ix).rows[0];
     expect(row.closing).toBe(7);
     expect(row.valuationRate).toBe((10 * 100 + 400) / 12);
+  });
+  it("a batch's input costs the average of what was bought and what was made; no cost appears from nowhere", () => {
+    const com = (id: string, openingQty = 0, openingRate = 0) => ({ ...books([]).commodities[0], id, name: id, openingQty, openingRate });
+    const batch = (n: number, inputCommodityId: string, inputQty: number, outputCommodityId: string, outputQty: number) => ({
+      id: `b${n}`, batchNo: `P-${n}`, date: "2026-08-05", millId: null, inputCommodityId, inputQty, outputCommodityId, outputQty, notes: null, sortOrder: n,
+    });
+    const b = books([
+      entry("2026-08-02", "Purchase", "Farmer", "Purchase", 200000, { commodityId: "Polish", qty: 10 }), // bought at 20,000
+      entry("2026-08-20", "Credit Sale", "Sale", "Ravi", 700000, { commodityId: "Ground", qty: 38, billNo: "B" }),
+    ]);
+    b.commodities = [com("Ground"), com("Polish"), com("Fingers", 50, 15000)];
+    // 40 made from fingers at 15,000 + 10 bought at 20,000; 40 of it ground, 5% lost
+    b.batches = [batch(2, "Polish", 40, "Ground", 38), batch(1, "Fingers", 40, "Polish", 40)];
+    const ix = indexBooks(b);
+    const st = computeStock(ix);
+    expect(st.byCommodity.get("Polish")!.valuationRate).toBeCloseTo((200000 + 600000) / 50, 6); // 16,000, not 20,000
+    expect(st.batches.find((r) => r.batch.batchNo === "P-2")!.inputRate).toBeCloseTo(16000, 6);
+    expect(st.byCommodity.get("Ground")!.valuationRate).toBeCloseTo((40 * 16000) / 38, 6); // the loss is in the cost
+    const cogs = -computePnl(ix, ["2026-08"], "2026-08-31").cogs[0];
+    expect(cogs + st.totalValue).toBeCloseTo(50 * 15000 + 200000, 4);
   });
 });
 

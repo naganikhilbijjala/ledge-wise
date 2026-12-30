@@ -447,20 +447,31 @@ export function computeStock(ix: BookIndex): StockResult {
     }
   }
 
-  // Batches in sheet order: each one's input is valued at the input's average purchase rate,
-  // else its opening rate, else the average cost of the earlier batches that produced it.
+  // One average cost per commodity: (opening + bought + made in batches) / all of its quantity. A batch's input is
+  // charged at that same average, whether it was bought or made here, so that cost of goods sold + closing stock
+  // = opening stock + purchases + processing. What a batch costs depends on its input's average, which may itself
+  // come from batches, so it is worked out by repeating until nothing changes.
   const ordered = [...batches].sort((a, b) => a.sortOrder - b.sortOrder);
-  const producedSoFar = new Map<string, { qty: number; cost: number }>();
+  const costOfBatch = (b: BookBatch) => batchCost.get(b.batchNo.trim().toLowerCase()) ?? 0;
+  const average = new Map(commodities.map((c) => [c.id, c.openingRate]));
+  for (let pass = 0, moved = true; moved && pass < 500; pass++) {
+    moved = false;
+    for (const c of commodities) {
+      const a = acc.get(c.id)!;
+      const made = ordered.filter((b) => b.outputCommodityId === c.id);
+      const units = c.openingQty + a.bought + made.reduce((s, b) => s + (b.outputQty ?? 0), 0);
+      if (!units) continue;
+      const cost = made.reduce((s, b) => s + b.inputQty * (average.get(b.inputCommodityId) ?? 0) + costOfBatch(b), 0);
+      const next = (c.openingQty * c.openingRate + a.purchaseValue + cost) / units;
+      if (Math.abs(next - average.get(c.id)!) > 1e-9) moved = true;
+      average.set(c.id, next);
+    }
+  }
   const batchRows: BatchRow[] = [];
   for (const b of ordered) {
-    const input = ix.commodity.get(b.inputCommodityId);
-    const ia = acc.get(b.inputCommodityId);
-    const avgPurchase = ia && ia.bought > 0 ? ia.purchaseValue / ia.bought : 0;
-    const prev = producedSoFar.get(b.inputCommodityId);
-    const inputRate =
-      avgPurchase > 0 ? avgPurchase : input && input.openingRate > 0 ? input.openingRate : prev && prev.qty > 0 ? prev.cost / prev.qty : 0;
+    const inputRate = average.get(b.inputCommodityId) ?? 0;
     const inputCost = b.inputQty * inputRate;
-    const processingCost = batchCost.get(b.batchNo.trim().toLowerCase()) ?? 0;
+    const processingCost = costOfBatch(b);
     const totalCost = inputCost + processingCost;
     const hasOut = b.outputQty !== null && b.outputQty !== undefined;
     batchRows.push({
@@ -473,12 +484,6 @@ export function computeStock(ix: BookIndex): StockResult {
       totalCost,
       costPerUnit: hasOut && b.outputQty ? totalCost / b.outputQty : null,
     });
-    if (b.outputCommodityId) {
-      const p = producedSoFar.get(b.outputCommodityId) ?? { qty: 0, cost: 0 };
-      p.qty += b.outputQty ?? 0;
-      p.cost += totalCost;
-      producedSoFar.set(b.outputCommodityId, p);
-    }
   }
 
   const rows: StockRow[] = [...commodities]
@@ -649,7 +654,7 @@ const sumArr = (rows: number[][], n: number) => Array.from({ length: n }, (_, i)
 
 /**
  * Month-by-month profit & loss. Cost of goods sold costs each month's sold quantity at the
- * commodity's current valuation rate (an estimate, exactly like the workbook).
+ * commodity's current valuation rate: one average for the whole period, so an estimate.
  */
 export function computePnl(
   ix: BookIndex,

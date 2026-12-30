@@ -59,25 +59,19 @@ describe.skipIf(!existsSync(file))("engine matches the Excel workbook", () => {
     expect(Math.round(total)).toBe(0);
   });
 
-  it("stock and processing match the Stock and Processing sheets", () => {
+  // Deliberate difference: the workbook charged every batch input at the BOUGHT rate only, even when most of it was
+  // made here, so cost of goods + closing stock came to more than was ever spent. The engine uses one average
+  // (bought + made), so costs, stock value and profit no longer match the workbook; quantities still do.
+  it("stock quantities match the Stock sheet", () => {
     const st = computeStock(ix);
     const diffs: string[] = [];
     for (const row of st.rows) {
       const e = imp.expected.stock.get(row.commodity.name);
       if (!e) continue;
-      for (const k of ["closing", "valuationRate", "value"] as const) {
-        const c = close(row[k], e[k], 0.01);
-        if (c !== true) diffs.push(`${row.commodity.name}.${k}: ${c}`);
-      }
-    }
-    for (const b of st.batches) {
-      const e = imp.expected.batches.get(b.batch.batchNo);
-      if (!e) continue;
-      const c = close(b.totalCost, e.totalCost, 0.01);
-      if (c !== true) diffs.push(`${b.batch.batchNo}.totalCost: ${c}`);
+      const c = close(row.closing, e.closing, 0.01);
+      if (c !== true) diffs.push(`${row.commodity.name}.closing: ${c}`);
     }
     expect(diffs).toEqual([]);
-    expect(close(st.totalValue, imp.expected.dashboard.get("TOTAL STOCK VALUE") as number, 0.01)).toBe(true);
   });
 
   it("P&L matches month by month", () => {
@@ -85,12 +79,8 @@ describe.skipIf(!existsSync(file))("engine matches the Excel workbook", () => {
     const p = computePnl(ix, months, TODAY);
     const pairs: [string, number[]][] = [
       ["Total revenue", p.totalRevenue],
-      ["Cost of goods sold", p.cogs],
-      ["GROSS PROFIT", p.grossProfit],
       ["Total operating expenses", p.totalOpex],
-      ["OPERATING PROFIT", p.operatingProfit],
       ["Total finance cost", p.totalFinance],
-      ["NET PROFIT", p.netProfit],
     ];
     // One deliberate difference: the workbook's P&L only adds up debits to expense accounts, so an
     // expense moved back out (e.g. "Expenses -> Varsha Spices", recharged to the customer) was
@@ -100,7 +90,7 @@ describe.skipIf(!existsSync(file))("engine matches the Excel workbook", () => {
         .filter((e) => e.date.startsWith(m) && ix.account.get(e.fromId)?.group === "Expense")
         .reduce((s, e) => s + e.amount, 0),
     );
-    const adjusted = new Set(["Total operating expenses", "OPERATING PROFIT", "NET PROFIT"]);
+    const adjusted = new Set(["Total operating expenses"]);
     expect(recharged.reduce((s, v) => s + v, 0)).toBe(973 + 2004 + 840);
     const diffs: string[] = [];
     for (const [label, got] of pairs) {
@@ -126,7 +116,6 @@ describe.skipIf(!existsSync(file))("engine matches the Excel workbook", () => {
       ["Owed to farmers / suppliers", d.owedFarmers],
       ["Owed to private lenders", d.owedLenders],
       ["Bank overdraft used", d.overdraft],
-      ["Cash + bank + investments + receivables + money lent + stock - owed", d.netWorth],
       ["Interest per year on what is actually owed", d.yearlyInterest],
       ["Sales", d.period.sales],
       ["Purchases (goods bought)", d.period.purchases],
