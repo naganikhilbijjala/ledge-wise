@@ -509,6 +509,7 @@ export interface DebtInput {
   emi: number | null;
   limit: number | null;
   takenOn: string | null;
+  settledTo: string | null;
   status: string;
   clearedOn: string | null;
   accountId: string | null;
@@ -523,7 +524,7 @@ export async function saveDebt(input: DebtInput): Promise<Result> {
     if (!name) throw new Error("Enter the lender's name");
     if (!(DEBT_KINDS as readonly string[]).includes(input.kind)) throw new Error("Pick what kind of loan it is");
     if (!(FREQUENCIES as readonly string[]).includes(input.frequency)) throw new Error("Pick how often interest is paid");
-    for (const d of [input.takenOn, input.clearedOn]) if (d && !isValidISO(d)) throw new Error("Enter a valid date");
+    for (const d of [input.takenOn, input.settledTo, input.clearedOn]) if (d && !isValidISO(d)) throw new Error("Enter a valid date");
     const month = finite(input.dueMonth);
     const day = finite(input.dueDay);
     if (month !== null && (month < 1 || month > 12)) throw new Error("Due month must be 1 to 12");
@@ -540,6 +541,7 @@ export async function saveDebt(input: DebtInput): Promise<Result> {
       emi: finite(input.emi),
       limit: finite(input.limit),
       takenOn: input.takenOn ? new Date(input.takenOn) : null,
+      settledTo: input.settledTo ? new Date(input.settledTo) : null,
       status: input.status === "Cleared" ? "Cleared" : "Active",
       clearedOn: input.clearedOn ? new Date(input.clearedOn) : null,
       accountId: input.accountId || null,

@@ -27,6 +27,7 @@ export async function loadDebts(): Promise<{ debts: DebtRec[]; txns: DebtTxnRec[
     emi: nn(d.emi),
     limit: nn(d.limit),
     takenOn: d.takenOn ? toISO(d.takenOn) : null,
+    settledTo: d.settledTo ? toISO(d.settledTo) : null,
     status: d.status,
     clearedOn: d.clearedOn ? toISO(d.clearedOn) : null,
     accountId: d.accountId,

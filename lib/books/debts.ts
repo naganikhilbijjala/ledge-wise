@@ -8,6 +8,7 @@
 //   Payoff plan       how long the debts take to clear if the surplus goes to the
 //                     costliest loan first (avalanche)
 
+import { addDays } from "./dates";
 import type { OverdraftUse } from "./engine";
 
 export const DEBT_KINDS = ["Private loan", "Overdraft", "EMI loan", "Bank loan", "Lent out"] as const;
@@ -33,6 +34,8 @@ export interface DebtRec {
   emi: number | null;
   limit: number | null;
   takenOn: string | null;
+  /** All interest up to this day is settled (the rate or due month changed): the next falls due one period after it. */
+  settledTo?: string | null;
   status: string;
   clearedOn: string | null;
   accountId: string | null;
@@ -309,6 +312,10 @@ export function dueMonthsOf(d: DebtRec, from: string, to: string): string[] {
     const first = addMonths(mk(d.takenOn), step);
     if (first > start) start = first;
   }
+  if (d.settledTo) {
+    const first = addMonths(mk(addDays(d.settledTo, 1)), step);
+    if (first > start) start = first;
+  }
   let end = to;
   if (d.status === "Cleared") {
     if (!d.clearedOn) return [];
@@ -336,6 +343,7 @@ export function dueMonthsOf(d: DebtRec, from: string, to: string): string[] {
  * with "For month" set goes to that month; the rest clear the oldest unpaid month first, but never a month after
  * the payment. A payment bigger than what was due by then (an older rate, or older years) shows in full in the month
  * it paid (`over`); one that found nothing due at all is `extra`.
+ * Before the first due after `settledTo` the terms were different, so each month just shows the interest paid in it.
  * A Cleared loan was settled for what was paid, so nothing on it is left unpaid.
  */
 export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: string; to: string; today: string }): DebtDue[] {
@@ -349,7 +357,7 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
   const out: DebtDue[] = [];
   for (const d of [...debts].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))) {
     const months = dueMonthsOf(d, logStart, horizon);
-    if (!months.length) continue;
+    if (!months.length && !(d.settledTo && isOwed(d))) continue;
     const own = (byDebt.get(d.id) ?? []).sort((a, b) => a.date.localeCompare(b.date));
     const p = periodsPerYear(d.frequency);
     const periods: DuePeriod[] = months.map((m) => {
@@ -363,6 +371,17 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
       const due = d.frequency === "EMI" ? d.emi ?? 0 : r0((owed * d.rate) / p);
       return { month: m, day: d.dueDay, due, paid: 0, status: "upcoming", owed };
     });
+    if (d.settledTo) {
+      const firstDue = months[0] ?? "9999-12";
+      const old = own.filter((t) => t.type === "Interest" && !t.forMonth && mk(t.date) < firstDue);
+      const owedAt = (m: string) => Math.max(0, d.amount - d.paidBefore - own.filter((t) => t.type === "Principal" && t.date < `${m}-01`).reduce((s, t) => s + t.amount, 0));
+      periods.unshift(
+        ...[...new Set(old.map((t) => mk(t.date)))].map((month): DuePeriod => {
+          const paid = old.filter((t) => mk(t.date) === month);
+          return { month, day: null, due: paid.reduce((s, t) => s + t.amount, 0), paid: 0, status: "paid", owed: owedAt(month), source: "log" };
+        }),
+      );
+    }
     const at = new Map(periods.map((x, i) => [x.month, i]));
     let extra = 0;
     // `on`: the month the payment has already paid some of

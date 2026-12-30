@@ -232,6 +232,8 @@ model Debt {
   /// Overdraft sanctioned limit.
   limit      Decimal?  @db.Decimal(15, 2)
   takenOn    DateTime? @db.Date
+  /// All interest up to this day is settled (terms changed): the next falls due one period after it.
+  settledTo  DateTime? @db.Date
   /// Active | Cleared
   status     String    @default("Active")
   clearedOn  DateTime? @db.Date

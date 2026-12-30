@@ -159,7 +159,8 @@ export default function HelpPage() {
           <li>
             <b>Interest due</b>: whose interest falls due each month, with the month&apos;s total on top. On a phone use the arrows, or tap a month in
             the list; on a computer <b>Year table</b> shows the whole year in one sheet. Green is paid, red is not. Payments clear the oldest
-            month first, never a month still to come; to pay early or for a particular month, fill <b>For month</b>. EMIs not in the log yet
+            month first, never a month still to come; to pay early or for a particular month, fill <b>For month</b>. If a lender&apos;s rate or due month
+            changes, fill <b>Interest settled up to</b> on the Debts list, so the new terms count only from then. EMIs not in the log yet
             are listed with a <b>Paid</b> button, which adds the lines for you.
           </li>
           <li>

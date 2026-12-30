@@ -178,6 +178,28 @@ describe("interest due - matching", () => {
       ["2026-10", 0, 0, "paid"],
     ]);
   });
+  it("terms changed: before the settled date each month shows what was paid, then the new terms start", () => {
+    const d = debt({ id: "k", amount: 1300000, rate: 0.15, frequency: "Yearly", dueMonth: 9, settledTo: "2026-08-31" });
+    const t = [
+      txn({ date: "2026-04-29", type: "Interest", amount: 60000, debtId: "k" }),
+      txn({ date: "2026-07-14", type: "Interest", amount: 60000, debtId: "k" }),
+      txn({ date: "2026-09-08", type: "Principal", amount: 300000, debtId: "k" }),
+      txn({ date: "2026-09-09", type: "Interest", amount: 65000, debtId: "k" }),
+    ];
+    const show = (x: DebtTxnRec[], today: string) => interestDue([d], x, { from: "2026-04", to: "2028-03", today })[0];
+    const r = show(t, "2026-12-29");
+    expect(r.periods.map((p) => [p.month, p.due, p.paid, p.status])).toEqual([
+      ["2026-04", 60000, 60000, "paid"],
+      ["2026-07", 60000, 60000, "paid"],
+      ["2026-09", 65000, 65000, "paid"],
+      ["2027-09", 150000, 0, "upcoming"],
+    ]);
+    expect(r.extra).toBe(0);
+    const later = show([...t, txn({ date: "2027-09-03", type: "Interest", amount: 150000, debtId: "k" })], "2027-09-10");
+    expect(later.periods.at(-1)).toMatchObject({ month: "2027-09", paid: 150000, status: "paid" });
+    // quarterly from the day after: first due three months later
+    expect(dueMonthsOf({ ...d, frequency: "Quarterly" }, "2026-04", "2027-03")).toEqual(["2026-12", "2027-03"]);
+  });
   it("month by month: named lenders, every-month interest and EMIs apart, with the date paid", () => {
     const rows = interestDue(
       [

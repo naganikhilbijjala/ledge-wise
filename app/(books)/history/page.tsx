@@ -53,6 +53,7 @@ const LABELS: Record<string, string> = {
   emi: "EMI",
   limit: "Limit",
   takenOn: "Taken on",
+  settledTo: "Interest settled up to",
   status: "Status",
   clearedOn: "Cleared on",
   accountId: "Account",

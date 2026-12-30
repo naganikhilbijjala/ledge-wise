@@ -84,6 +84,8 @@
   Charges" lines from the account in the Daybook, replaces it (`DuePeriod.source`).
 - Interest due (`/debts/interest`): month boxes by default (`month-view.tsx`, data from `dueByMonth`; phones show one month at a time);
   `?view=year` is the wide year table, linked on computers only.
+- `Debt.settledTo` ("Interest settled up to"): the terms (rate / due month) changed. First due is one period after it; earlier months show the
+  interest really paid. Do not use `takenOn` for this: Progress counts that as a new loan.
 - EMI loans: an EMI in the log pays only its own month. "Paid" on Interest due (`payEmi`) adds Sent + Interest (+ Principal, this month only).
 - Progress (`/debts/progress`, `lib/books/progress.ts`): month-end debt, with overdrafts from their Daybook balance. Principal with fromFund = false is a loan transfer, never "principal paid". The plan line is `simulatePayoff` from the first month.
 - Loans page (`/loans`, "Check against books") compares lender balances with the debts linked by `Debt.accountId`.

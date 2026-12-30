@@ -25,6 +25,7 @@ export interface DebtRowUI extends SheetRow {
   emi: number | null;
   limit: number | null;
   takenOn: string | null;
+  settledTo: string | null;
   status: string;
   clearedOn: string | null;
   accountId: string | null;
@@ -108,6 +109,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
       emi: null,
       limit: null,
       takenOn: null,
+      settledTo: null,
       status: "Active",
       clearedOn: null,
       accountId: null,
@@ -132,6 +134,7 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         emi: r.emi,
         limit: r.limit,
         takenOn: r.takenOn,
+        settledTo: r.settledTo,
         status: r.status,
         clearedOn: r.clearedOn,
         accountId: r.accountId,
@@ -346,6 +349,15 @@ export function DebtsSheet({ rows, accounts }: { rows: DebtRowUI[]; accounts: { 
         kind: "date",
         text: (r) => fmtDate(r.takenOn),
         parse: date((r, d) => ({ ...r, takenOn: d })),
+      },
+      {
+        key: "settledTo",
+        header: "Interest settled up to",
+        title: "Optional. Fill it when the rate or the due month changes: all interest up to this day is paid, and the next falls due one period after it.",
+        width: 150,
+        kind: "date",
+        text: (r) => fmtDate(r.settledTo),
+        parse: date((r, d) => ({ ...r, settledTo: d })),
       },
       {
         key: "status",

@@ -42,6 +42,7 @@ export default async function DebtsPage() {
     emi: r.debt.emi,
     limit: r.debt.limit,
     takenOn: r.debt.takenOn,
+    settledTo: r.debt.settledTo ?? null,
     status: r.debt.status,
     clearedOn: r.debt.clearedOn,
     accountId: r.debt.accountId,
