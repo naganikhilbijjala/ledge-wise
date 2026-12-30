@@ -14,7 +14,7 @@ import {
   simulatePayoff,
   splitEmi,
   type DebtRec,
-  type DebtTxnRec,
+  type DebtTxnRec, dueByMonth, dueTotalsByMonth
 } from "../debts";
 import { matchPayee, readDebtsWorkbook } from "../../import/debts-excel";
 
@@ -157,6 +157,29 @@ describe("interest due - matching", () => {
       ["2027-01", 0, "upcoming"],
     ]);
     expect(r.extra).toBe(27500);
+  });
+  it("month by month: named lenders, every-month interest and EMIs apart, with the date paid", () => {
+    const rows = interestDue(
+      [
+        debt({ id: "y", name: "Yearly", amount: 100000, rate: 0.12, frequency: "Yearly", dueMonth: 8, dueDay: 20 }),
+        debt({ id: "q", name: "Quarterly", amount: 100000, rate: 0.12, frequency: "Quarterly", dueMonth: 8, dueDay: 3 }),
+        debt({ id: "m", name: "Monthly", amount: 100000, rate: 0.12, frequency: "Monthly" }),
+        debt({ id: "e", name: "Emi", kind: "EMI loan", amount: 100000, emi: 5000, frequency: "EMI" }),
+        debt({ id: "z", name: "Nothing left", amount: 0, frequency: "Monthly" }),
+      ],
+      [txn({ date: "2026-08-01", type: "Interest", amount: 1000, debtId: "m" }), txn({ date: "2026-08-18", type: "Interest", amount: 5000, debtId: "y" })],
+      { from: "2026-08", to: "2026-09", today: "2026-08-25" },
+    );
+    const [aug, sep] = dueByMonth(rows, ["2026-08", "2026-09"]);
+    expect(aug.named.map((l) => [l.name, l.due, l.paid, l.status, l.paidOn])).toEqual([
+      ["Quarterly", 3000, 0, "late", null],
+      ["Yearly", 12000, 5000, "part", "2026-08-18"],
+    ]);
+    expect(aug.monthly.map((l) => [l.name, l.paidOn])).toEqual([["Monthly", "2026-08-01"]]);
+    expect(aug.emis.map((l) => l.name)).toEqual(["Emi"]);
+    expect([aug.due, aug.paid]).toEqual([21000, 6000]);
+    expect([aug.due, sep.due]).toEqual(["2026-08", "2026-09"].map((m) => dueTotalsByMonth(rows).get(m)!.due));
+    expect([sep.named.length, sep.due]).toEqual([0, 6000]);
   });
   it("bank interest: any payment in the month pays that month, even if below the estimate", () => {
     const d = debt({ id: "od", kind: "Overdraft", amount: 17300000, rate: 0.0935, frequency: "Monthly" });

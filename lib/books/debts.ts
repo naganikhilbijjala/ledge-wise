@@ -286,6 +286,8 @@ export interface DuePeriod {
   days?: number;
   /** Bank interest: where the real figure came from (money log or Daybook), or that it is only an estimate. */
   source?: "log" | "books" | "estimate";
+  /** Date of the last money log line that paid some of it. */
+  paidOn?: string;
 }
 
 export interface DebtDue {
@@ -359,7 +361,7 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
     });
     const at = new Map(periods.map((x, i) => [x.month, i]));
     let extra = 0;
-    const loose: { amount: number; month: string }[] = [];
+    const loose: { amount: number; date: string }[] = [];
     // banks charge their own figure each month: a payment in (or for) the month pays that month
     const bank = BANK_KINDS.includes(d.kind);
     // an EMI pays its own month and no other: a bigger EMI in the past does not pay the coming ones
@@ -369,22 +371,26 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
       if (bank || emi) {
         const i = at.get(t.forMonth ?? mk(t.date));
         if (i === undefined) extra += t.amount;
-        else periods[i].paid += t.amount;
+        else {
+          periods[i].paid += t.amount;
+          periods[i].paidOn = t.date;
+        }
         continue;
       }
       const i = t.forMonth ? at.get(t.forMonth) : undefined;
       if (i === undefined) {
-        loose.push({ amount: t.amount, month: mk(t.date) });
+        loose.push({ amount: t.amount, date: t.date });
         continue;
       }
       const room = Math.max(0, periods[i].due - periods[i].paid);
       periods[i].paid += Math.min(room, t.amount);
-      if (t.amount > room) loose.push({ amount: t.amount - room, month: mk(t.date) });
+      if (room > 0) periods[i].paidOn = t.date;
+      if (t.amount > room) loose.push({ amount: t.amount - room, date: t.date });
     }
     let cur = 0;
-    for (const { amount, month } of loose) {
+    for (const { amount, date } of loose) {
       let amt = amount;
-      while (amt > 0.5 && cur < periods.length && periods[cur].month <= month) {
+      while (amt > 0.5 && cur < periods.length && periods[cur].month <= mk(date)) {
         const room = periods[cur].due - periods[cur].paid;
         if (room <= 0.5) {
           cur++;
@@ -392,6 +398,7 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
         }
         const take = Math.min(room, amt);
         periods[cur].paid += take;
+        periods[cur].paidOn = date;
         amt -= take;
       }
       if (amt > 0.5) extra += amt;
@@ -472,6 +479,44 @@ export function splitEmi(amount: number, owed: number, rate: number, isPast: boo
   const interest = Math.min(amount, Math.max(1, r0((owed * rate) / 12)));
   const principal = Math.min(Math.max(0, amount - interest), Math.max(0, owed));
   return { interest: amount - principal, principal };
+}
+
+export interface DueLine {
+  id: string;
+  name: string;
+  day: number | null;
+  due: number;
+  paid: number;
+  status: DueStatus;
+  estimate: boolean;
+  paidOn: string | null;
+}
+
+export interface DueMonth {
+  month: string;
+  due: number;
+  paid: number;
+  /** Interest that falls due only in some months, by day. */
+  named: DueLine[];
+  /** Interest paid every month. */
+  monthly: DueLine[];
+  emis: DueLine[];
+}
+
+/** The same dues month by month, for the month boxes on the Interest due page. Nothing due = no line. */
+export function dueByMonth(rows: DebtDue[], months: string[]): DueMonth[] {
+  const out = new Map<string, DueMonth>(months.map((month) => [month, { month, due: 0, paid: 0, named: [], monthly: [], emis: [] }]));
+  for (const { debt: d, periods } of rows)
+    for (const p of periods) {
+      const m = out.get(p.month);
+      if (!m || (p.due === 0 && p.paid === 0)) continue;
+      m.due += p.due;
+      m.paid += p.paid;
+      const list = d.frequency === "EMI" ? m.emis : d.frequency === "Monthly" ? m.monthly : m.named;
+      list.push({ id: d.id, name: d.name, day: p.day, due: p.due, paid: p.paid, status: p.status, estimate: p.source === "estimate", paidOn: p.paidOn ?? null });
+    }
+  for (const m of out.values()) m.named.sort((a, b) => (a.day ?? 32) - (b.day ?? 32));
+  return [...out.values()];
 }
 
 export function dueTotalsByMonth(rows: DebtDue[]): Map<string, { due: number; paid: number; late: number }> {
