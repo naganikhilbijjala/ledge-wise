@@ -38,7 +38,8 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
   const { from, to } = fyRange(fy);
   const months = monthRange(from, to);
   const start = txns.length ? txns.map((t) => t.date).sort()[0].slice(0, 7) : month;
-  const rows = interestDue(debts, txns, { from: months[0], to: months[months.length - 1], today });
+  // months before the money log starts are left blank: nothing in the log can say if they were paid
+  const rows = interestDue(debts, txns, { from: months[0] < start ? start : months[0], to: months[months.length - 1], today });
   const totals = dueTotalsByMonth(rows);
   // everything not paid since the money log started, whatever year is shown
   const owing = interestDue(debts, txns, { from: start, to: month, today })
@@ -59,7 +60,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
     ...months.map((m) => ({ key: m, header: fmtMonth(m).replace(" 20", " '"), align: "right" as const, total: "money0" as const })),
     { key: "year", header: "Year due", align: "right", total: "money0", className: "font-medium" },
     { key: "paid", header: "Year paid", align: "right", total: "money0" },
-    { key: "extra", header: "Paid extra", title: "Interest paid beyond the dues worked out here (paid ahead, or for years before the log)", align: "right", total: "money0" },
+    { key: "extra", header: "Paid extra", title: "Interest paid beyond what was due by then (at an older rate, or for years before the log). Not counted towards coming months.", align: "right", total: "money0" },
   ];
 
   return (
@@ -70,7 +71,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
           <h1 className="page-title">Interest due</h1>
           <MoreText className="page-sub">
             When each lender&apos;s interest falls due, worked out on what was owed at the time. Interest lines in the money log tick them off (oldest
-            first, or the month in &quot;For month&quot;).
+            first, or the month in &quot;For month&quot;). To pay a month early, fill &quot;For month&quot;.
           </MoreText>
         </div>
         <div className="no-print flex items-center gap-2">
@@ -198,7 +199,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
                   t: fmtMoney(r.extra, { blankZero: true, decimals: 0 }),
                   v: r.extra || null,
                   cls: "text-gray-500",
-                  f: r.extra ? `Interest paid for ${r.debt.name} beyond every due worked out (paid ahead or for years before the log) = ${fmtMoney(r.extra, { decimals: 0 })}` : undefined,
+                  f: r.extra ? `Interest paid for ${r.debt.name} beyond what was due by then (at an older rate, or for years before the log; not counted towards coming months) = ${fmtMoney(r.extra, { decimals: 0 })}` : undefined,
                 },
               },
             };

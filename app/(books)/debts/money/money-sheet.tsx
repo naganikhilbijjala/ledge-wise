@@ -189,7 +189,7 @@ export function MoneySheet({
       {
         key: "forMonth",
         header: "For month",
-        title: "Interest only, optional: the month this interest is for (e.g. May 2026). Blank = the oldest unpaid month.",
+        title: "Interest only, optional: the month this interest is for (e.g. May 2026). Blank = the oldest unpaid month, never a month still to come: fill this when paying early.",
         width: 84,
         kind: "text",
         readOnly: (r) => r.type !== "Interest",

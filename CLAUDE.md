@@ -72,7 +72,7 @@
 - Still owed = amount - paidBefore - Principal lines in the log. Money in hand = Sent - (Interest + Principal + Other)
   for lines with fromFund = true.
 - Interest due: dues from frequency + due month, on what was owed at the start of that month; interest lines clear the
-  oldest due first (or `forMonth`). Overdraft / Bank loan: any payment in the month pays it (the bank's figure).
+  oldest due first (or `forMonth`), never a month after the payment: the rest is "Paid extra". Overdraft / Bank loan: any payment in the month pays it (the bank's figure).
   EMI months with nothing logged are "unlogged", not owing.
 - `Debt.coversId` (Lent out rows, "Covers loan"): the loan that money pays back when it returns. Only the payoff plan uses it
   (`payoffInput` takes the amount off that loan); the Debts list and the Loans page still show the loan in full.

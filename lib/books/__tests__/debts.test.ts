@@ -137,6 +137,27 @@ describe("interest due - matching", () => {
     expect(narrow).toEqual(wide.slice(1));
     expect(narrow.map((p) => p.status)).toEqual(["paid", "paid", "late", "due"]); // July = this month
   });
+  it("more than was due by then is extra, not next year's interest paid ahead", () => {
+    const d = debt({ id: "k", amount: 900000, rate: 0.12, frequency: "Yearly", dueMonth: 8, dueDay: 3 });
+    const t = [txn({ date: "2026-08-18", type: "Interest", amount: 290250, debtId: "k" })];
+    const [r] = interestDue([d], t, { from: "2026-04", to: "2028-12", today: "2026-12-29" });
+    expect(r.periods.map((p) => [p.month, p.paid, p.status])).toEqual([
+      ["2026-08", 108000, "paid"],
+      ["2027-08", 0, "upcoming"],
+      ["2028-08", 0, "upcoming"],
+    ]);
+    expect(r.extra).toBe(182250);
+  });
+  it("For month pays a month early; what is left over still does not go ahead", () => {
+    const d = debt({ id: "q", amount: 1000000, rate: 0.15, frequency: "Quarterly", dueMonth: 1 });
+    const t = [txn({ date: "2026-09-09", type: "Interest", amount: 65000, debtId: "q", forMonth: "2026-10" })];
+    const [r] = interestDue([d], t, { from: "2026-09", to: "2027-01", today: "2026-12-29" });
+    expect(r.periods.map((p) => [p.month, p.paid, p.status])).toEqual([
+      ["2026-10", 37500, "paid"],
+      ["2027-01", 0, "upcoming"],
+    ]);
+    expect(r.extra).toBe(27500);
+  });
   it("bank interest: any payment in the month pays that month, even if below the estimate", () => {
     const d = debt({ id: "od", kind: "Overdraft", amount: 17300000, rate: 0.0935, frequency: "Monthly" });
     const t = [txn({ date: "2026-08-31", type: "Interest", amount: 86559, debtId: "od" })];

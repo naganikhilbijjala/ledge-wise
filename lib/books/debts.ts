@@ -291,7 +291,7 @@ export interface DuePeriod {
 export interface DebtDue {
   debt: DebtRec;
   periods: DuePeriod[];
-  /** Interest paid beyond the dues worked out (paid ahead, or for older years). */
+  /** Interest paid beyond what was due by then (an older, higher rate, or for older years). */
   extra: number;
 }
 
@@ -329,7 +329,8 @@ export function dueMonthsOf(d: DebtRec, from: string, to: string): string[] {
  * Bank interest is only estimated until the real figure is known: what was paid in the money log, else what the
  * bank took from the overdraft in the Daybook, then replaces the estimate.
  * Interest payments are matched to dues like the Receivables page matches bills: a payment
- * with "For month" set goes to that month; the rest clear the oldest unpaid month first.
+ * with "For month" set goes to that month; the rest clear the oldest unpaid month first, but never a month after
+ * the payment: more than was due by then is `extra` (an older rate, or years before the log), not paid ahead.
  */
 export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: string; to: string; today: string }): DebtDue[] {
   const horizon = addMonths(mk(opts.today), 36) > opts.to ? addMonths(mk(opts.today), 36) : opts.to;
@@ -358,7 +359,7 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
     });
     const at = new Map(periods.map((x, i) => [x.month, i]));
     let extra = 0;
-    const loose: number[] = [];
+    const loose: { amount: number; month: string }[] = [];
     // banks charge their own figure each month: a payment in (or for) the month pays that month
     const bank = BANK_KINDS.includes(d.kind);
     // an EMI pays its own month and no other: a bigger EMI in the past does not pay the coming ones
@@ -373,16 +374,17 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
       }
       const i = t.forMonth ? at.get(t.forMonth) : undefined;
       if (i === undefined) {
-        loose.push(t.amount);
+        loose.push({ amount: t.amount, month: mk(t.date) });
         continue;
       }
       const room = Math.max(0, periods[i].due - periods[i].paid);
       periods[i].paid += Math.min(room, t.amount);
-      if (t.amount > room) loose.push(t.amount - room);
+      if (t.amount > room) loose.push({ amount: t.amount - room, month: mk(t.date) });
     }
     let cur = 0;
-    for (let amt of loose) {
-      while (amt > 0.5 && cur < periods.length) {
+    for (const { amount, month } of loose) {
+      let amt = amount;
+      while (amt > 0.5 && cur < periods.length && periods[cur].month <= month) {
         const room = periods[cur].due - periods[cur].paid;
         if (room <= 0.5) {
           cur++;

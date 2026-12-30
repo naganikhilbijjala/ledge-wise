@@ -158,7 +158,7 @@ export default function HelpPage() {
           </li>
           <li>
             <b>Interest due</b>: a calendar of whose interest falls due each month, green when paid, red when not. Payments clear the oldest
-            month first; to pay a particular month, fill <b>For month</b>. EMIs not in the log yet
+            month first, never a month still to come; to pay early or for a particular month, fill <b>For month</b>. EMIs not in the log yet
             are listed with a <b>Paid</b> button, which adds the lines for you.
           </li>
           <li>
