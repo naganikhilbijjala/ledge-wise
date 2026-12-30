@@ -69,7 +69,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
     ...months.map((m) => ({ key: m, header: fmtMonth(m).replace(" 20", " '"), align: "right" as const, total: "money0" as const })),
     { key: "year", header: "Year due", align: "right", total: "money0", className: "font-medium" },
     { key: "paid", header: "Year paid", align: "right", total: "money0" },
-    { key: "extra", header: "Paid extra", title: "Interest paid beyond what was due by then (at an older rate, or for years before the log). Not counted towards coming months.", align: "right", total: "money0" },
+    { key: "extra", header: "Paid extra", title: "Interest paid when nothing was due any more. Not counted towards coming months.", align: "right", total: "money0" },
   ];
 
   return (
@@ -224,7 +224,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
                           ? `The EMI ${fmtMoney(p.due, { decimals: 0 })}`
                           : p.days
                             ? `Average overdraft used in ${fmtMonth(m)}${m === month ? " (rest of the month at today's balance)" : ""} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} × ${p.days} days ÷ 365 = ${fmtMoney(p.due, { decimals: 0 })}`
-                            : `Still owed at the start of ${fmtMonth(m)} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} ÷ ${per} (${r.debt.frequency.toLowerCase()}) = ${fmtMoney(p.due, { decimals: 0 })}`;
+                            : `Still owed at the start of ${fmtMonth(m)} ${fmtMoney(p.owed, { decimals: 0 })} × ${fmtPct(r.debt.rate, 2)} ÷ ${per} (${r.debt.frequency.toLowerCase()}) = ${fmtMoney(p.due - (p.over ?? 0), { decimals: 0 })}${p.over ? `. ${fmtMoney(p.over, { decimals: 0 })} more was paid (an older rate, or older years), so what was really paid is shown` : ""}`;
                       const bankNote = p.source === "estimate" ? " - an estimate: the real figure is not in the money log or the Daybook" : "";
                       return [
                         m,
@@ -247,7 +247,7 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
                     t: fmtMoney(r.extra, { blankZero: true, decimals: 0 }),
                     v: r.extra || null,
                     cls: "text-gray-500",
-                    f: r.extra ? `Interest paid for ${r.debt.name} beyond what was due by then (at an older rate, or for years before the log; not counted towards coming months) = ${fmtMoney(r.extra, { decimals: 0 })}` : undefined,
+                    f: r.extra ? `Interest paid for ${r.debt.name} when nothing was due any more (not counted towards coming months) = ${fmtMoney(r.extra, { decimals: 0 })}` : undefined,
                   },
                 },
               };

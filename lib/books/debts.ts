@@ -286,6 +286,8 @@ export interface DuePeriod {
   days?: number;
   /** Bank interest: where the real figure came from (money log or Daybook), or that it is only an estimate. */
   source?: "log" | "books" | "estimate";
+  /** Paid above the figure worked out at today's rate; already in both `due` and `paid`. */
+  over?: number;
   /** Date of the last money log line that paid some of it. */
   paidOn?: string;
 }
@@ -293,7 +295,7 @@ export interface DuePeriod {
 export interface DebtDue {
   debt: DebtRec;
   periods: DuePeriod[];
-  /** Interest paid beyond what was due by then (an older, higher rate, or for older years). */
+  /** Interest paid when nothing was due any more. */
   extra: number;
 }
 
@@ -332,7 +334,8 @@ export function dueMonthsOf(d: DebtRec, from: string, to: string): string[] {
  * bank took from the overdraft in the Daybook, then replaces the estimate.
  * Interest payments are matched to dues like the Receivables page matches bills: a payment
  * with "For month" set goes to that month; the rest clear the oldest unpaid month first, but never a month after
- * the payment: more than was due by then is `extra` (an older rate, or years before the log), not paid ahead.
+ * the payment. A payment bigger than what was due by then (an older rate, or older years) shows in full in the month
+ * it paid (`over`); one that found nothing due at all is `extra`.
  */
 export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: string; to: string; today: string }): DebtDue[] {
   const horizon = addMonths(mk(opts.today), 36) > opts.to ? addMonths(mk(opts.today), 36) : opts.to;
@@ -361,7 +364,8 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
     });
     const at = new Map(periods.map((x, i) => [x.month, i]));
     let extra = 0;
-    const loose: { amount: number; date: string }[] = [];
+    // `on`: the month the payment has already paid some of
+    const loose: { amount: number; date: string; on?: number }[] = [];
     // banks charge their own figure each month: a payment in (or for) the month pays that month
     const bank = BANK_KINDS.includes(d.kind);
     // an EMI pays its own month and no other: a bigger EMI in the past does not pay the coming ones
@@ -385,11 +389,12 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
       const room = Math.max(0, periods[i].due - periods[i].paid);
       periods[i].paid += Math.min(room, t.amount);
       if (room > 0) periods[i].paidOn = t.date;
-      if (t.amount > room) loose.push({ amount: t.amount - room, date: t.date });
+      if (t.amount > room) loose.push({ amount: t.amount - room, date: t.date, on: room > 0 ? i : undefined });
     }
     let cur = 0;
-    for (const { amount, date } of loose) {
+    for (const { amount, date, on } of loose) {
       let amt = amount;
+      let last = on;
       while (amt > 0.5 && cur < periods.length && periods[cur].month <= mk(date)) {
         const room = periods[cur].due - periods[cur].paid;
         if (room <= 0.5) {
@@ -399,11 +404,20 @@ export function interestDue(debts: DebtRec[], txns: DebtTxnRec[], opts: { from: 
         const take = Math.min(room, amt);
         periods[cur].paid += take;
         periods[cur].paidOn = date;
+        last = cur;
         amt -= take;
       }
-      if (amt > 0.5) extra += amt;
+      if (amt > 0.5) {
+        if (last === undefined) extra += amt;
+        else periods[last].over = (periods[last].over ?? 0) + amt;
+      }
     }
     for (const x of periods) {
+      if (x.over) {
+        x.over = r0(x.over);
+        x.due += x.over;
+        x.paid += x.over;
+      }
       x.paid = r0(x.paid);
       // the EMI can change over the years, so a month with its EMI in the log is paid, at what was really paid
       if (emi && x.paid > 0) x.due = x.paid = Math.max(x.due, x.paid);

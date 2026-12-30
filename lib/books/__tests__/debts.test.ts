@@ -137,26 +137,36 @@ describe("interest due - matching", () => {
     expect(narrow).toEqual(wide.slice(1));
     expect(narrow.map((p) => p.status)).toEqual(["paid", "paid", "late", "due"]); // July = this month
   });
-  it("more than was due by then is extra, not next year's interest paid ahead", () => {
+  it("more than was due by then shows in the month it paid, not as next year's interest paid ahead", () => {
     const d = debt({ id: "k", amount: 900000, rate: 0.12, frequency: "Yearly", dueMonth: 8, dueDay: 3 });
     const t = [txn({ date: "2026-08-18", type: "Interest", amount: 290250, debtId: "k" })];
     const [r] = interestDue([d], t, { from: "2026-04", to: "2028-12", today: "2026-12-29" });
     expect(r.periods.map((p) => [p.month, p.paid, p.status])).toEqual([
-      ["2026-08", 108000, "paid"],
+      ["2026-08", 290250, "paid"],
       ["2027-08", 0, "upcoming"],
       ["2028-08", 0, "upcoming"],
     ]);
-    expect(r.extra).toBe(182250);
+    expect([r.periods[0].due, r.periods[0].over, r.extra]).toEqual([290250, 182250, 0]);
   });
   it("For month pays a month early; what is left over still does not go ahead", () => {
     const d = debt({ id: "q", amount: 1000000, rate: 0.15, frequency: "Quarterly", dueMonth: 1 });
     const t = [txn({ date: "2026-09-09", type: "Interest", amount: 65000, debtId: "q", forMonth: "2026-10" })];
     const [r] = interestDue([d], t, { from: "2026-09", to: "2027-01", today: "2026-12-29" });
     expect(r.periods.map((p) => [p.month, p.paid, p.status])).toEqual([
-      ["2026-10", 37500, "paid"],
+      ["2026-10", 65000, "paid"],
       ["2027-01", 0, "upcoming"],
     ]);
-    expect(r.extra).toBe(27500);
+    expect(r.extra).toBe(0);
+  });
+  it("interest at an older rate shows as paid; one with nothing left to pay is extra", () => {
+    const d = debt({ id: "s", amount: 1500000, rate: 0.15, frequency: "Yearly", dueMonth: 5 });
+    const t = [["2026-05-11", 90000], ["2026-07-22", 180000], ["2026-08-18", 28750]].map(([date, amount]) => txn({ date: date as string, type: "Interest", amount: amount as number, debtId: "s" }));
+    const [r] = interestDue([d], t, { from: "2026-04", to: "2027-05", today: "2026-12-29" });
+    expect(r.periods.map((p) => [p.due, p.paid, p.status])).toEqual([
+      [270000, 270000, "paid"],
+      [225000, 0, "upcoming"],
+    ]);
+    expect(r.extra).toBe(28750);
   });
   it("month by month: named lenders, every-month interest and EMIs apart, with the date paid", () => {
     const rows = interestDue(
