@@ -6,6 +6,7 @@ import {
   computeReceivables,
   computePnl,
   computeStock,
+  computeStockLedger,
   indexBooks,
   type BookAccount,
   type BookEntry,
@@ -163,6 +164,26 @@ describe("stock", () => {
     const row = computeStock(ix).rows[0];
     expect(row.closing).toBe(7);
     expect(row.valuationRate).toBe((10 * 100 + 400) / 12);
+  });
+  it("stock ledger: every movement by date, monthly totals, and the same closing stock as the Stock page", () => {
+    const b = books([
+      entry("2026-08-05", "Credit Sale", "Sale", "Ravi", 900, { commodityId: "Powder", qty: 3, billNo: "B" }),
+      entry("2026-08-05", "Purchase", "Farmer", "Purchase", 400, { commodityId: "Powder", qty: 2 }),
+      entry("2026-09-02", "Purchase", "Farmer", "Purchase", 900, { commodityId: "Powder", qty: 3 }),
+      entry("2026-09-20", "Purchase", "Farmer", "Purchase", 100, { commodityId: "Powder", qty: 2 }),
+    ]);
+    b.commodities = [{ ...b.commodities[0], otherLoss: 0.5 }, { ...b.commodities[0], id: "Fine", name: "Fine", openingQty: 0 }];
+    b.batches = [{ id: "b1", batchNo: "P-1", date: "2026-09-10", millId: null, inputCommodityId: "Powder", inputQty: 4, outputCommodityId: "Fine", outputQty: 3.8, notes: null, sortOrder: 1 }];
+    const ix = indexBooks(b);
+    const l = computeStockLedger(ix, "Powder")!;
+    expect(l.lines.map((x) => [x.kind, x.balance])).toEqual([["bought", 12], ["sold", 9], ["bought", 12], ["used", 8], ["bought", 10]]);
+    expect(l.months).toEqual([
+      { month: "2026-08", opening: 10, bought: 2, purchaseValue: 400, made: 0, used: 0, sold: 3, saleValue: 900, closing: 9 },
+      { month: "2026-09", opening: 9, bought: 5, purchaseValue: 1000, made: 0, used: 4, sold: 0, saleValue: 0, closing: 10 },
+    ]);
+    const st = computeStock(ix);
+    expect(l.closing).toBe(st.byCommodity.get("Powder")!.closing);
+    expect(computeStockLedger(ix, "Fine")!.closing).toBe(st.byCommodity.get("Fine")!.closing);
   });
   it("a batch's input costs the average of what was bought and what was made; no cost appears from nowhere", () => {
     const com = (id: string, openingQty = 0, openingRate = 0) => ({ ...books([]).commodities[0], id, name: id, openingQty, openingRate });

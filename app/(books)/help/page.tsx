@@ -183,7 +183,8 @@ export default function HelpPage() {
             lenders.
           </li>
           <li>
-            <b>Stock</b>: opening quantity and rate for each commodity, and Other Loss after a physical count.
+            <b>Stock</b>: opening quantity and rate for each commodity, and Other Loss after a physical count. Click an item to see its
+            ledger below: monthly totals with average purchase and sale rate, then every purchase, sale and batch.
           </li>
           <li>
             <b>Rules &amp; Settings</b>: which accounts belong on each side of a transaction type, the GST account, and logins.

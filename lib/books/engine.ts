@@ -526,6 +526,82 @@ export function computeStock(ix: BookIndex): StockResult {
   };
 }
 
+export interface StockLine {
+  key: string;
+  date: string;
+  kind: "bought" | "made" | "used" | "sold";
+  entry: BookEntry | null;
+  batch: BookBatch | null;
+  /** Who it was bought from / sold to. */
+  other: BookAccount | undefined;
+  in: number;
+  out: number;
+  /** Purchase or sale amount, without GST; null for processing. */
+  amount: number | null;
+  /** Stock after this line. */
+  balance: number;
+}
+
+export interface StockMonth {
+  /** YYYY-MM; "" for batches with no date. */
+  month: string;
+  opening: number;
+  bought: number;
+  purchaseValue: number;
+  made: number;
+  used: number;
+  sold: number;
+  saleValue: number;
+  closing: number;
+}
+
+export interface StockLedger {
+  commodity: BookCommodity;
+  lines: StockLine[];
+  months: StockMonth[];
+  /** After Other Loss, which has no date: the same closing stock as on the Stock page. */
+  closing: number;
+}
+
+/** Everything that moved one commodity, by date: bought, made and used in processing, sold. Same rules as computeStock. */
+export function computeStockLedger(ix: BookIndex, commodityId: string): StockLedger | null {
+  const commodity = ix.commodity.get(commodityId);
+  if (!commodity) return null;
+  const lines: StockLine[] = [];
+  const add = (l: Pick<StockLine, "key" | "date" | "kind"> & Partial<StockLine>) =>
+    lines.push({ entry: null, batch: null, other: undefined, in: 0, out: 0, amount: null, balance: 0, ...l });
+  for (const e of ix.entries) {
+    if (e.commodityId !== commodityId) continue;
+    if (groupOf(ix, e.toId) === "Purchase")
+      add({ key: `${e.id}-in`, date: e.date, kind: "bought", entry: e, other: ix.account.get(e.fromId), in: pos(e.qty), amount: e.amount });
+    if (groupOf(ix, e.fromId) === "Income")
+      add({ key: `${e.id}-out`, date: e.date, kind: "sold", entry: e, other: ix.account.get(e.toId), out: pos(e.qty), amount: e.amount });
+  }
+  for (const b of [...ix.books.batches].sort((x, y) => x.sortOrder - y.sortOrder)) {
+    if (b.outputCommodityId === commodityId) add({ key: `${b.id}-in`, date: b.date ?? "", kind: "made", batch: b, in: b.outputQty ?? 0 });
+    if (b.inputCommodityId === commodityId) add({ key: `${b.id}-out`, date: b.date ?? "", kind: "used", batch: b, out: b.inputQty });
+  }
+  // on one day, what came in is put before what went out
+  const order = { bought: 0, made: 1, used: 2, sold: 3 };
+  lines.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]);
+  let run = commodity.openingQty;
+  const months: StockMonth[] = [];
+  for (const l of lines) {
+    const month = monthKey(l.date);
+    let m = months.at(-1);
+    if (!m || m.month !== month) {
+      m = { month, opening: run, bought: 0, purchaseValue: 0, made: 0, used: 0, sold: 0, saleValue: 0, closing: run };
+      months.push(m);
+    }
+    run += l.in - l.out;
+    l.balance = m.closing = run;
+    m[l.kind] += l.in + l.out;
+    if (l.kind === "bought") m.purchaseValue += l.amount ?? 0;
+    if (l.kind === "sold") m.saleValue += l.amount ?? 0;
+  }
+  return { commodity, lines, months, closing: run - commodity.otherLoss };
+}
+
 // ---------------------------------------------------------------- RECEIVABLES
 
 export type BillStatus = "PAID" | "OVERDUE" | "OPEN";

@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { DataGrid, type GridColumn, type Option } from "@/components/grid/data-grid";
 import { useSheet, type SheetRow } from "@/components/grid/use-sheet";
 import { RowStatusCell } from "@/components/grid/row-status";
 import { UNITS } from "@/lib/books/constants";
 import { fm, fm2, fmtMoney, fmtPct, fmtQty, fq, parseUserNumber } from "@/lib/books/format";
 import { deleteCommodity, saveCommodity } from "@/lib/books/actions";
+import { cn } from "@/lib/utils";
+import { StockLedger, type StockLedgerView } from "./stock-ledger";
 
 type Calc = {
   openingValue: number;
@@ -37,7 +39,10 @@ export interface StockGridRow extends SheetRow {
 
 const UNIT_OPTIONS: Option[] = UNITS.map((u) => ({ value: u, label: u }));
 
-export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalValue: number }) {
+export function StockSheet({ rows, totalValue, ledgers }: { rows: StockGridRow[]; totalValue: number; ledgers: StockLedgerView[] }) {
+  // the item clicked last: its ledger is shown below the table
+  const [picked, setPicked] = useState<string | null>(null);
+  const ledger = ledgers.find((l) => l.id === picked);
   const sheet = useSheet<StockGridRow>({
     saved: rows,
     isEmpty: (r) => !r.name.trim(),
@@ -75,7 +80,7 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
     const units = (c: Calc, r: StockGridRow) => (r.openingQty ?? 0) + c.bought + c.produced;
     const money = (n: number | null) => fmtMoney(n, { blankZero: true });
     return [
-      { key: "name", header: "Commodity", width: 150, kind: "text", sticky: true, text: (r) => r.name, parse: (r, s) => (s.trim() ? { ...r, name: s.trim() } : "Name cannot be blank") },
+      { key: "name", header: "Commodity", width: 150, kind: "text", sticky: true, text: (r) => r.name, render: (r) => <span data-item={r.id ?? undefined} className={cn(r.id && r.id === picked && "font-semibold text-amber-800")}>{r.name}</span>, parse: (r, s) => (s.trim() ? { ...r, name: s.trim() } : "Name cannot be blank") },
       { key: "unit", header: "Unit", width: 74, kind: "select", text: (r) => r.unit, value: (r) => r.unit, options: () => UNIT_OPTIONS, choose: (r, v) => ({ ...r, unit: (v as string) || r.unit }) },
       {
         key: "oq",
@@ -158,7 +163,7 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
         c.avgSaleRate ? `Margin / unit ${fm2(c.marginPerUnit)} ÷ Avg Sale Rate ${fm2(c.avgSaleRate)} = ${fmtPct(c.marginPct)}` : "Nothing sold yet",
       ),
     ];
-  }, []);
+  }, [picked]);
 
   const ref = useMemo(() => ({ rows: sheet.rows }), [sheet.rows]);
   const onChange = useCallback((_: number, r: StockGridRow) => sheet.onChange(r), [sheet.onChange]);
@@ -173,7 +178,7 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
   const negative = rows.filter((r) => r.calc && r.calc.closing < -0.0005);
 
   return (
-    <div className="flex h-full flex-col px-3 pb-2 pt-3">
+    <div className="px-3 pb-6 pt-3">
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <h1 className="page-title">Stock</h1>
         <span className="hidden text-sm text-gray-500 md:inline">
@@ -187,11 +192,26 @@ export function StockSheet({ rows, totalValue }: { rows: StockGridRow[]; totalVa
           money-only row, or a sale tagged with the wrong commodity.
         </div>
       )}
-      <DataGrid className="flex-1" rows={sheet.rows} columns={columns} rowKey={(r) => r.key} onChange={onChange} onRowLeave={onRowLeave} status={sheet.status} rowEnd={rowEnd} rowEndWidth={44} />
+      <div
+        // on press, not click: selecting a box can move the table under the finger, and then no click arrives
+        onMouseDownCapture={(ev) => {
+          const id = (ev.target as HTMLElement).closest("tr")?.querySelector<HTMLElement>("[data-item]")?.dataset.item;
+          if (id) setPicked(id);
+        }}
+      >
+        <DataGrid rows={sheet.rows} columns={columns} rowKey={(r) => r.key} onChange={onChange} onRowLeave={onRowLeave} status={sheet.status} rowEnd={rowEnd} rowEndWidth={44} />
+      </div>
       <p className="hidden text-xs text-gray-500 md:block">
         Valuation rate = (opening qty × opening rate + purchase value + cost of everything milled into it) ÷ (opening qty + bought + produced).
         For powder this is the true landed cost - fingers, milling and loss included.
       </p>
+      {ledger ? (
+        <StockLedger item={ledger} />
+      ) : (
+        <p className="mt-4 rounded border border-dashed border-gray-300 px-3 py-4 text-center text-sm text-gray-500">
+          Click an item above to see its purchases, sales and monthly averages here.
+        </p>
+      )}
     </div>
   );
 }

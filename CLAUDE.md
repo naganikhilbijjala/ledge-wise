@@ -63,6 +63,7 @@
   account; Sold = qty on lines FROM an Income account; Processing batches move input -> output.
 - Cost of stock (`computeStock`): one average per commodity over opening + bought + made; batch inputs are charged at it too, so
   cost of goods sold + closing stock = opening + purchases + processing. (The workbook used the bought rate only: too high.)
+- Clicking an item on Stock shows its ledger below the table (`computeStockLedger`, `stock-ledger.tsx`).
 - Processing cost of a batch = expense lines whose Bill/Batch No equals the batch no.
 - Loss check on Processing (`lib/books/loss.ts`, pure, tested): usual loss = median of finished batches with the same
   input -> output (4 or more); flagged when more than the chosen 1/2/3/5 points above it (default 2, kept per device).
